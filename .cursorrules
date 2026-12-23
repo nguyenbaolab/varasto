@@ -12,7 +12,7 @@ Trước khi làm bất cứ việc gì, đọc theo thứ tự:
 ## Project
 
 Ứng dụng quản lý kho hàng nội bộ — một cửa hàng nhỏ.
-. React Native (Expo) + TypeScript + Supabase + Zustand.
+React Native (Expo) + TypeScript + Supabase + Zustand.
 
 ## Tech Stack
 
