@@ -1,0 +1,722 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "varasto — architecture on main",
+    "locale": "en",
+    "output": "docs/architecture/architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/nguyenbaolab/varasto.git",
+      "revision": "307de9883cb65c0820c826b48bbfb210e0540970"
+    }
+  },
+  "components": [
+    {
+      "id": "login",
+      "type": "frontend",
+      "label": "Login screen",
+      "sublabel": "password, optional biometrics",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        300,
+        64
+      ],
+      "sources": [
+        {
+          "path": "screens/LoginScreen.tsx",
+          "line": 40,
+          "end_line": 60,
+          "label": "sign-in"
+        },
+        {
+          "path": "lib/biometricAuth.ts",
+          "line": 34,
+          "end_line": 45,
+          "label": "SecureStore"
+        }
+      ]
+    },
+    {
+      "id": "root",
+      "type": "frontend",
+      "label": "App root",
+      "sublabel": "session gate, tabs, 20 min logout",
+      "pos": [
+        40,
+        160
+      ],
+      "size": [
+        300,
+        64
+      ],
+      "sources": [
+        {
+          "path": "App.tsx",
+          "line": 202,
+          "end_line": 263,
+          "label": "inactivity logout"
+        },
+        {
+          "path": "App.tsx",
+          "line": 346,
+          "end_line": 381,
+          "label": "profile and prefetch"
+        }
+      ]
+    },
+    {
+      "id": "products",
+      "type": "frontend",
+      "label": "Product + lot screens",
+      "sublabel": "catalog, barcode scan, lots",
+      "pos": [
+        40,
+        280
+      ],
+      "size": [
+        300,
+        64
+      ],
+      "sources": [
+        {
+          "path": "screens/ProductDetailScreen.tsx",
+          "line": 232,
+          "end_line": 240
+        },
+        {
+          "path": "screens/AddInventoryScreen.tsx",
+          "line": 408,
+          "end_line": 412
+        },
+        {
+          "path": "screens/BarcodeScannerScreen.tsx",
+          "line": 345,
+          "label": "CameraView"
+        }
+      ]
+    },
+    {
+      "id": "orders",
+      "type": "frontend",
+      "label": "Order + picking screens",
+      "sublabel": "picking deducts stock",
+      "pos": [
+        40,
+        400
+      ],
+      "size": [
+        300,
+        64
+      ],
+      "sources": [
+        {
+          "path": "screens/PickingDetailScreen.tsx",
+          "line": 405,
+          "end_line": 412,
+          "label": "completePicking"
+        }
+      ]
+    },
+    {
+      "id": "notes",
+      "type": "frontend",
+      "label": "Notes + categories",
+      "sublabel": "internal notes, folders, categories",
+      "pos": [
+        40,
+        520
+      ],
+      "size": [
+        300,
+        64
+      ],
+      "sources": [
+        {
+          "path": "screens/InternalNotesScreen.tsx",
+          "line": 394,
+          "end_line": 396,
+          "label": "addInternalNote"
+        },
+        {
+          "path": "screens/CategoryManagementScreen.tsx",
+          "line": 130,
+          "label": "addCategoryL1"
+        }
+      ]
+    },
+    {
+      "id": "views",
+      "type": "frontend",
+      "label": "Map, dashboard, alerts",
+      "sublabel": "plus discount, discontinued, audit",
+      "pos": [
+        40,
+        640
+      ],
+      "size": [
+        300,
+        240
+      ],
+      "sources": [
+        {
+          "path": "screens/MapScreen.tsx",
+          "line": 312,
+          "end_line": 341,
+          "label": "Realtime refresh"
+        },
+        {
+          "path": "screens/DashboardScreen.tsx",
+          "line": 334,
+          "end_line": 340
+        },
+        {
+          "path": "screens/DiscountScreen.tsx",
+          "line": 478,
+          "end_line": 483,
+          "label": "PDF export"
+        }
+      ]
+    },
+    {
+      "id": "photos",
+      "type": "frontend",
+      "label": "Photos",
+      "sublabel": "camera or library, resize, upload",
+      "pos": [
+        40,
+        1160
+      ],
+      "size": [
+        300,
+        64
+      ],
+      "sources": [
+        {
+          "path": "utils/imageUtils.ts",
+          "line": 101,
+          "end_line": 124,
+          "label": "upload"
+        }
+      ]
+    },
+    {
+      "id": "authstore",
+      "type": "backend",
+      "label": "authStore",
+      "sublabel": "profile, role, online users",
+      "pos": [
+        500,
+        160
+      ],
+      "size": [
+        250,
+        64
+      ],
+      "sources": [
+        {
+          "path": "stores/authStore.ts",
+          "line": 34,
+          "end_line": 60,
+          "label": "profile"
+        },
+        {
+          "path": "stores/authStore.ts",
+          "line": 102,
+          "end_line": 134,
+          "label": "user admin"
+        }
+      ]
+    },
+    {
+      "id": "store",
+      "type": "backend",
+      "label": "warehouseStore",
+      "sublabel": "locations, stock, lists, notes",
+      "pos": [
+        500,
+        280
+      ],
+      "size": [
+        250,
+        420
+      ],
+      "sources": [
+        {
+          "path": "stores/warehouseStore.ts",
+          "line": 249,
+          "end_line": 283,
+          "label": "state"
+        },
+        {
+          "path": "stores/warehouseStore.ts",
+          "line": 1997,
+          "end_line": 2012,
+          "label": "completePicking"
+        },
+        {
+          "path": "stores/warehouseStore.ts",
+          "line": 2253,
+          "end_line": 2262,
+          "label": "add note"
+        }
+      ]
+    },
+    {
+      "id": "notif",
+      "type": "backend",
+      "label": "Expiry notifications",
+      "sublabel": "local, scheduled on device",
+      "pos": [
+        500,
+        880
+      ],
+      "size": [
+        250,
+        64
+      ],
+      "sources": [
+        {
+          "path": "lib/notifications.ts",
+          "line": 104,
+          "end_line": 120,
+          "label": "schedule"
+        },
+        {
+          "path": "lib/notifications.ts",
+          "line": 172,
+          "end_line": 201,
+          "label": "data fetch"
+        }
+      ]
+    },
+    {
+      "id": "local",
+      "type": "backend",
+      "label": "warningStore + themeStore",
+      "sublabel": "settings in AsyncStorage",
+      "pos": [
+        500,
+        980
+      ],
+      "size": [
+        250,
+        64
+      ],
+      "sources": [
+        {
+          "path": "stores/warningStore.ts",
+          "line": 15,
+          "end_line": 40
+        },
+        {
+          "path": "stores/themeStore.ts",
+          "line": 65,
+          "end_line": 79
+        }
+      ]
+    },
+    {
+      "id": "auth",
+      "type": "security",
+      "label": "Supabase Auth",
+      "sublabel": "email + password",
+      "pos": [
+        920,
+        40
+      ],
+      "size": [
+        260,
+        64
+      ],
+      "sources": [
+        {
+          "path": "lib/supabase.ts",
+          "line": 31,
+          "end_line": 39,
+          "label": "session in RAM only"
+        }
+      ]
+    },
+    {
+      "id": "tprof",
+      "type": "database",
+      "label": "user_profiles",
+      "sublabel": "role, disabled flag",
+      "pos": [
+        920,
+        160
+      ],
+      "size": [
+        260,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 250,
+          "end_line": 258,
+          "label": "table"
+        },
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 677,
+          "end_line": 725,
+          "label": "trigger and RPCs"
+        }
+      ]
+    },
+    {
+      "id": "tnotes",
+      "type": "database",
+      "label": "internal notes + folders",
+      "sublabel": "two tables",
+      "pos": [
+        920,
+        280
+      ],
+      "size": [
+        260,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 260,
+          "end_line": 285
+        }
+      ]
+    },
+    {
+      "id": "tlists",
+      "type": "database",
+      "label": "order + picking lists",
+      "sublabel": "four tables",
+      "pos": [
+        920,
+        400
+      ],
+      "size": [
+        260,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 189,
+          "end_line": 237
+        }
+      ]
+    },
+    {
+      "id": "taudit",
+      "type": "database",
+      "label": "audit_logs",
+      "sublabel": "written by triggers, read only",
+      "pos": [
+        920,
+        520
+      ],
+      "size": [
+        260,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 287,
+          "end_line": 303,
+          "label": "table"
+        },
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 656,
+          "end_line": 675,
+          "label": "triggers"
+        }
+      ]
+    },
+    {
+      "id": "tcore",
+      "type": "database",
+      "label": "Stock tables + app_settings",
+      "sublabel": "locations, zones, products, lots",
+      "pos": [
+        920,
+        640
+      ],
+      "size": [
+        260,
+        300
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 101,
+          "end_line": 188,
+          "label": "tables"
+        },
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 239,
+          "end_line": 248,
+          "label": "app_settings"
+        },
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 335,
+          "end_line": 349,
+          "label": "RLS enabled"
+        }
+      ]
+    },
+    {
+      "id": "realtime",
+      "type": "messagebus",
+      "label": "Supabase Realtime",
+      "sublabel": "row changes + presence",
+      "pos": [
+        920,
+        1040
+      ],
+      "size": [
+        260,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 558,
+          "end_line": 585,
+          "label": "publication"
+        },
+        {
+          "path": "lib/presence.ts",
+          "line": 13,
+          "end_line": 36,
+          "label": "presence"
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "type": "cloud",
+      "label": "Supabase Storage",
+      "sublabel": "product-images, public read",
+      "pos": [
+        920,
+        1160
+      ],
+      "size": [
+        260,
+        64
+      ],
+      "sources": [
+        {
+          "path": "supabase/migrations/schema.sql",
+          "line": 822,
+          "end_line": 846,
+          "label": "bucket and policies"
+        }
+      ]
+    },
+    {
+      "id": "types",
+      "type": "backend",
+      "label": "Custom location types",
+      "sublabel": "units are hardcoded today",
+      "pos": [
+        40,
+        1300
+      ],
+      "size": [
+        300,
+        64
+      ],
+      "sources": [
+        {
+          "path": "stores/warehouseStore.ts",
+          "line": 296,
+          "end_line": 299,
+          "label": "TODO"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Phone · Expo app",
+      "wraps": [
+        "login",
+        "root",
+        "products",
+        "orders",
+        "notes",
+        "views",
+        "photos",
+        "authstore",
+        "store",
+        "notif",
+        "local"
+      ],
+      "pad": 20
+    },
+    {
+      "kind": "region",
+      "label": "Supabase · Auth, Postgres + RLS, Realtime, Storage",
+      "wraps": [
+        "auth",
+        "tprof",
+        "tnotes",
+        "tlists",
+        "taudit",
+        "tcore",
+        "realtime",
+        "storage"
+      ],
+      "pad": 20
+    },
+    {
+      "kind": "region",
+      "label": "Planned, not built yet",
+      "wraps": [
+        "types"
+      ],
+      "pad": 24
+    }
+  ],
+  "connections": [
+    {
+      "id": "signin",
+      "from": "login",
+      "to": "auth",
+      "label": "sign in"
+    },
+    {
+      "id": "boot",
+      "from": "root",
+      "to": "authstore",
+      "label": "load profile"
+    },
+    {
+      "id": "prof",
+      "from": "authstore",
+      "to": "tprof",
+      "label": "select, update"
+    },
+    {
+      "id": "p",
+      "from": "products",
+      "to": "store",
+      "label": "actions"
+    },
+    {
+      "id": "o",
+      "from": "orders",
+      "to": "store",
+      "label": "actions"
+    },
+    {
+      "id": "n",
+      "from": "notes",
+      "to": "store",
+      "label": "actions"
+    },
+    {
+      "id": "v",
+      "from": "views",
+      "to": "store",
+      "label": "read state"
+    },
+    {
+      "id": "snotes",
+      "from": "store",
+      "to": "tnotes",
+      "label": "CRUD"
+    },
+    {
+      "id": "slists",
+      "from": "store",
+      "to": "tlists",
+      "label": "CRUD"
+    },
+    {
+      "id": "saudit",
+      "from": "store",
+      "to": "taudit",
+      "label": "read"
+    },
+    {
+      "id": "score",
+      "from": "store",
+      "to": "tcore",
+      "label": "CRUD"
+    },
+    {
+      "id": "direct",
+      "from": "views",
+      "to": "tcore",
+      "label": "direct queries"
+    },
+    {
+      "id": "nread",
+      "from": "notif",
+      "to": "tcore",
+      "label": "read"
+    },
+    {
+      "id": "cdc",
+      "from": "tcore",
+      "to": "realtime",
+      "label": "changes"
+    },
+    {
+      "id": "push",
+      "from": "realtime",
+      "to": "views",
+      "label": "postgres_changes"
+    },
+    {
+      "id": "upl",
+      "from": "photos",
+      "to": "storage",
+      "label": "upload"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Access",
+      "items": [
+        "The app talks to Supabase directly with the anon key; there is no server of its own.",
+        "RLS lets guests read stock and requires staff or higher to change it.",
+        "Sessions stay in memory, so closing the app signs you out.",
+        "Biometric login keeps the email and password in SecureStore."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Keeping screens fresh",
+      "items": [
+        "Screens subscribe to private Realtime channels while they are focused.",
+        "The schema adds zones and user_profiles to the publication and notes that inventory_entries was already there.",
+        "Screens also subscribe to products, which the schema never adds to the publication.",
+        "The app root watches its own profile row and signs out a disabled account."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Not drawn",
+      "items": [
+        "Product, order and settings screens also query Supabase directly.",
+        "Photos are attached to products and to internal notes.",
+        "The app root also joins the presence channel and schedules expiry notifications after login.",
+        "backup.ts is a developer script that dumps tables to local JSON."
+      ]
+    }
+  ]
+}
