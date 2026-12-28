@@ -916,12 +916,12 @@ export default function NotificationsScreen() {
       if (!shouldRefetch(TTL_NOTIFICATIONS_SCREEN, FOCUS_FETCH_TTL_MS)) return
       let cancelled = false
       void (async () => {
-        await Promise.all([
+        const results = await Promise.all([
           fetchProducts(),
           fetchExpiryEntries(),
           fetchLowStockEntries(),
         ])
-        markFetched(TTL_NOTIFICATIONS_SCREEN)
+        if (results.every((r) => !r.error)) markFetched(TTL_NOTIFICATIONS_SCREEN)
       })()
       return () => {
         cancelled = true

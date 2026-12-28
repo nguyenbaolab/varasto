@@ -1,0 +1,74 @@
+// A small stand-in for the PostgREST query builder: enough filters for the app's
+// loads, a server-side row cap, and failures on chosen requests.
+export function fakeDb(tables, { maxRows = 1000, failRequest, onRequest } = {}) {
+  const requests = []
+  function from(table) {
+    const state = { filters: [], order: null, limit: null, count: false, head: false }
+    const builder = {
+      select(columns, options = {}) {
+        state.columns = columns
+        state.count = options.count === 'exact'
+        state.head = options.head === true
+        return builder
+      },
+      eq: (column, value) => filter((row) => row[column] === value),
+      in: (column, values) => filter((row) => values.includes(row[column])),
+      gt: (column, value) => filter((row) => row[column] > value),
+      not: (column) => filter((row) => row[column] != null),
+      is: (column, value) => filter((row) => (row[column] ?? null) === value),
+      ilike: (column, pattern) => {
+        const needle = pattern.replaceAll('%', '').toLowerCase()
+        return filter((row) => String(row[column] ?? '').toLowerCase().includes(needle))
+      },
+      order(column) {
+        state.order = column
+        return builder
+      },
+      limit(count) {
+        state.limit = count
+        return builder
+      },
+      then(resolve, reject) {
+        return Promise.resolve().then(run).then(resolve, reject)
+      },
+    }
+    function filter(predicate) {
+      state.filters.push(predicate)
+      return builder
+    }
+    function run() {
+      const request = { table, number: requests.length + 1, columns: state.columns }
+      requests.push(request)
+      onRequest?.(request, tables)
+      if (failRequest?.(request)) return { data: null, error: { message: 'boom' }, count: null }
+      let rows = (tables[table] ?? []).filter((row) => state.filters.every((keep) => keep(row)))
+      const count = state.count ? rows.length : null
+      if (state.order) {
+        rows = [...rows].sort((a, b) => String(a[state.order]).localeCompare(String(b[state.order])))
+      }
+      rows = rows.slice(0, Math.min(state.limit ?? maxRows, maxRows))
+      return { data: state.head ? null : rows, error: null, count }
+    }
+    return builder
+  }
+  return { from, requests }
+}
+
+/** Deterministic ids that do not sort in insertion order. */
+export const makeId = (prefix, n) =>
+  `${prefix}-${String((n * 7919) % 100003).padStart(6, '0')}`
+
+export function makeLots(count) {
+  return Array.from({ length: count }, (_, i) => ({
+    id: makeId('lot', i),
+    product_id: makeId('product', i % 600),
+    zone_id: `zone-${i % 10}`,
+    tier: 1,
+    quantity_boxes: i % 8,
+    expiry_date: i % 3 === 0 ? null : '2030-01-01',
+    is_price_reduced: i % 50 === 0,
+    is_special: false,
+    is_checked: false,
+    barcode: null,
+  }))
+}

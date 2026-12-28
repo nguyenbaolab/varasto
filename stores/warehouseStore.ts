@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { deleteProductImage, deleteNoteImage } from '../utils/imageUtils'
 import { getErrorMessage } from '../utils/errorMessages'
 import { normalizeText } from '../utils/textUtils'
+import { fetchAllRows } from '../utils/fetchAllRows'
 import {
   Location,
   Zone,
@@ -26,6 +27,53 @@ import {
 /** KI-064 — chặn Realtime location-merge ghi đè khi đang fetch full inventory */
 let allInventoryFetchInFlight = false
 let allInventoryFetchSeq = 0
+/** Chỉ kết quả của lần fetch mới nhất được ghi vào store. */
+let productsFetchSeq = 0
+let productsScreenFetchSeq = 0
+
+const PRODUCT_SELECT = `
+  id, name, image_url, is_archived, is_discontinued,
+  discontinued_reason, ignore_expiry_warning, ignore_stock_warning,
+  low_warning_boxes, low_critical_boxes, warning_days,
+  category_level1_id, category_level2_id,
+  created_at, updated_at, notes
+`
+
+const PRODUCT_PAGE_SELECT = `
+  id, name, image_url, is_archived, is_discontinued,
+  category_level1_id, category_level2_id,
+  low_warning_boxes, low_critical_boxes, warning_days
+`
+
+/** Lô kèm sản phẩm + zone — dùng chung cho mọi màn cần đủ thông tin lô. */
+const LOT_SELECT = `
+  id, product_id, zone_id, tier, quantity_boxes,
+  barcode, expiry_date, is_price_reduced, discount_percent,
+  is_special, is_checked, updated_at, notes,
+  product:products(
+    id, name, image_url, is_archived, is_discontinued,
+    ignore_expiry_warning, ignore_stock_warning,
+    low_warning_boxes, low_critical_boxes, warning_days,
+    category_level1_id, category_level2_id, updated_at
+  ),
+  zone:zones(
+    id, name, cells, location_id,
+    has_tiers, tier_count, color, updated_at
+  )
+`
+
+/** Tải đủ mọi lô (quá 1000 lô vẫn đủ); lỗi giữa chừng → không trả phần đã tải. */
+function fetchLots(select: string, filter?: (query: any) => any) {
+  return fetchAllRows<InventoryEntry>((countOption) => {
+    const query = supabase.from('inventory_entries').select(select, countOption)
+    return filter ? filter(query) : query
+  })
+}
+
+/** Cùng thứ tự với trước: theo tên, trùng tên thì theo id cho ổn định. */
+function byName(a: Product, b: Product): number {
+  return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+}
 
 type WarehouseStore = {
   locations: Location[]
@@ -56,6 +104,8 @@ type WarehouseStore = {
   locateIntent: LocateIntent | null
   /** B13 — TTL timestamps theo key (vd 'orderList', 'pickingList'); warm-cache dùng chung */
   fetchTimestamps: Record<string, number>
+  /** Tăng mỗi lần một lượt tải dữ liệu bị lỗi (App báo người dùng). */
+  loadErrorSeq: number
   /** B13.7 — subtitle Settings (Kiểm hàng / Giảm giá / Thông báo hết hạn) */
   settingsSubtitles: {
     stockCheck: string
@@ -92,7 +142,7 @@ type WarehouseStore = {
   fetchZones: (locationId: string) => Promise<void>
   /** Realtime / background — không bật isLoading (tránh unmount Map grid) */
   fetchZonesSilent: (locationId: string) => Promise<void>
-  fetchProducts: () => Promise<void>
+  fetchProducts: () => Promise<{ error: string | null }>
   /** KI-040 — ProductsScreen: search server-side + giảm payload (max 200) */
   fetchProductsPage: (params: {
     page: number
@@ -109,7 +159,7 @@ type WarehouseStore = {
   fetchAllInventoryEntries: () => Promise<{ error: string | null }>
   fetchDiscountedEntries: () => Promise<{ error: string | null }>
   /** B1 Products — full hoặc theo location; ghi productsScreenEntries */
-  fetchProductsScreenEntries: (locationId?: string) => Promise<void>
+  fetchProductsScreenEntries: (locationId?: string) => Promise<{ error: string | null }>
   fetchExpiryEntries: () => Promise<{ error: string | null }>
   fetchLowStockEntries: () => Promise<{ error: string | null }>
   fetchProductLots: (productId: string) => Promise<InventoryEntry[]>
@@ -246,6 +296,14 @@ type WarehouseStore = {
   deleteInternalNote: (id: string) => Promise<{ error: string | null }>
 }
 
+/** Ghi nhận kết quả một lần tải; trả về message cho caller. */
+function settleLoad(source: string, error: unknown): { error: string | null } {
+  if (!error) return { error: null }
+  if (__DEV__) console.error(`[warehouseStore] ${source}:`, error)
+  useWarehouseStore.setState((s) => ({ loadErrorSeq: s.loadErrorSeq + 1 }))
+  return { error: getErrorMessage(error, 'fetch') }
+}
+
 export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   locations: [],
   selectedLocationId: null,
@@ -271,6 +329,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   isLoading: false,
   locateIntent: null,
   fetchTimestamps: {},
+  loadErrorSeq: 0,
   settingsSubtitles: {
     stockCheck: 'Chưa có hàng đặc biệt',
     discount: 'Lô đã đánh dấu giảm giá',
@@ -332,26 +391,24 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         if (zoneErr) throw zoneErr
         const zoneIds = (zones ?? []).map((z) => z.id as string)
         if (zoneIds.length === 0) return 'Chưa có hàng đặc biệt'
-        const { data: entries, error: entryErr } = await supabase
-          .from('inventory_entries')
-          .select('is_checked')
-          .eq('is_special', true)
-          .in('zone_id', zoneIds)
-        if (entryErr) throw entryErr
-        const total = entries?.length ?? 0
+        const { data: entries, error: entryErr } = await fetchLots('id, is_checked', (q) =>
+          q.eq('is_special', true).in('zone_id', zoneIds),
+        )
+        if (entryErr || !entries) throw entryErr
+        const total = entries.length
         if (total === 0) return 'Chưa có hàng đặc biệt'
-        const checked = (entries ?? []).filter((e) => e.is_checked === true).length
+        const checked = entries.filter((e) => e.is_checked === true).length
         return `${checked}/${total} đã kiểm`
       })(),
       (async () => {
-        const { data, error } = await supabase
+        const { count: total, error } = await supabase
           .from('inventory_entries')
-          .select('id')
+          .select('id', { count: 'exact', head: true })
           .eq('is_price_reduced', true)
         if (error) throw error
         // Giống cũ: chỉ đổi text khi có data; không data → giữ giá trị store hiện tại
-        if (!data) return get().settingsSubtitles.discount
-        const count = data.length
+        if (total == null) return get().settingsSubtitles.discount
+        const count = total
         return count > 0 ? `${count} lô đang giảm giá` : 'Chưa có lô giảm giá'
       })(),
       (async () => {
@@ -525,22 +582,15 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   fetchProducts: async () => {
-    const { data } = await supabase
-      .from('products')
-      .select(`
-        id, name, image_url, is_archived, is_discontinued,
-        discontinued_reason, ignore_expiry_warning, ignore_stock_warning,
-        low_warning_boxes, low_critical_boxes, warning_days,
-        category_level1_id, category_level2_id,
-        created_at, updated_at, notes
-      `)
-      .eq('is_archived', false)
-      .order('name')
-    // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type Product sau projection
-    if (data) set({ products: data as unknown as Product[] })
+    const seq = ++productsFetchSeq
+    const { data, error } = await fetchAllRows<Product>((countOption) =>
+      supabase.from('products').select(PRODUCT_SELECT, countOption).eq('is_archived', false),
+    )
+    if (data && seq === productsFetchSeq) set({ products: data.sort(byName) })
+    return settleLoad('products', error)
   },
 
-  // KI-040 hybrid: search/archived/image trên DB (max 200); zone/stock/special filter local ở ProductsScreen
+  // KI-040 hybrid: search/archived/image trên DB (đủ mọi trang); zone/stock/special filter local ở ProductsScreen
   fetchProductsPage: async (params) => {
     set({ productsPageLoading: true })
     try {
@@ -549,36 +599,24 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       const archived = params.showArchived === true
 
       // B5 — chỉ cột ProductsScreen thực dùng (không select *)
-      let query = supabase
-        .from('products')
-        .select(
-          `id, name, image_url, is_archived, is_discontinued,
-          category_level1_id, category_level2_id,
-          low_warning_boxes, low_critical_boxes, warning_days`,
-          { count: 'exact' },
-        )
-        .eq('is_archived', archived)
-        .order('name')
-        .limit(1000)
-
-      if (params.showNoImageOnly) {
-        query = query.is('image_url', null)
-      }
-
-      // Tên: server-side ilike; barcode-like → không lọc name ở đây (merge sau)
-      if (search && !looksLikeBarcode) {
-        query = query.ilike('name', `%${search}%`)
-      }
-
-      const { data, count, error } = await query
-      if (error) {
-        if (__DEV__) console.error('[warehouseStore] fetchProductsPage:', error)
+      const { data, error } = await fetchAllRows<Product>((countOption) => {
+        let query = supabase
+          .from('products')
+          .select(PRODUCT_PAGE_SELECT, countOption)
+          .eq('is_archived', archived)
+        if (params.showNoImageOnly) query = query.is('image_url', null)
+        // Tên: server-side ilike; barcode-like → không lọc name ở đây (merge sau)
+        if (search && !looksLikeBarcode) query = query.ilike('name', `%${search}%`)
+        return query
+      })
+      if (error || !data) {
+        settleLoad('productsPage', error)
         set({ productsPage: [], productsTotalCount: 0, productsPageLoading: false })
         return
       }
 
       const byId = new Map<string, Product>()
-      for (const p of (data as Product[]) ?? []) {
+      for (const p of data) {
         byId.set(p.id, p)
       }
 
@@ -607,11 +645,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         if (missing.length > 0) {
           let bpQuery = supabase
             .from('products')
-            .select(
-              `id, name, image_url, is_archived, is_discontinued,
-              category_level1_id, category_level2_id,
-              low_warning_boxes, low_critical_boxes, warning_days`,
-            )
+            .select(PRODUCT_PAGE_SELECT)
             .in('id', missing)
             .eq('is_archived', archived)
           if (params.showNoImageOnly) bpQuery = bpQuery.is('image_url', null)
@@ -631,10 +665,10 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         return
       }
 
-      const list = [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
+      const list = [...byId.values()].sort(byName)
       set({
         productsPage: list,
-        productsTotalCount: count ?? list.length,
+        productsTotalCount: list.length,
         productsPageLoading: false,
       })
     } catch (e) {
@@ -798,34 +832,18 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   fetchInventoryByZone: async (zoneId) => {
-    const { data } = await supabase
-      .from('inventory_entries')
-      .select(`
-          id, product_id, zone_id, tier, quantity_boxes,
-          barcode, expiry_date, is_price_reduced, discount_percent,
-          is_special, is_checked, updated_at, notes,
-          product:products(
-            id, name, image_url, is_archived, is_discontinued,
-            ignore_expiry_warning, ignore_stock_warning,
-            low_warning_boxes, low_critical_boxes, warning_days,
-            category_level1_id, category_level2_id, updated_at
-          ),
-          zone:zones(
-            id, name, cells, location_id,
-            has_tiers, tier_count, color, updated_at
-          )
-        `)
-      .eq('zone_id', zoneId)
-    // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type InventoryEntry sau projection
-    const entries = (data as unknown as InventoryEntry[]) || []
+    const { data, error } = await fetchLots(LOT_SELECT, (q) => q.eq('zone_id', zoneId))
+    settleLoad('zoneLots', error)
+    // Lỗi → giữ nguyên lô đang có, không thay bằng danh sách thiếu.
+    if (!data) return get().inventoryEntries.filter((entry) => entry.zone_id === zoneId)
     // KI-078 / B4: đang fetchAll → không merge store (tránh race); vẫn return cho ZoneDetailSheet
     if (!allInventoryFetchInFlight) {
       set((s) => {
         const next = s.inventoryEntries.filter((entry) => entry.zone_id !== zoneId)
-        return { inventoryEntries: [...next, ...entries] }
+        return { inventoryEntries: [...next, ...data] }
       })
     }
-    return entries
+    return data
   },
 
   fetchInventoryByLocation: async (locationId) => {
@@ -837,11 +855,15 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     if (allInventoryFetchInFlight) return
 
     // Zone IDs theo location từ DB — không phụ thuộc store.zones (Map có thể đang ở kho khác)
-    const { data: zoneRows } = await supabase
+    const { data: zoneRows, error: zoneError } = await supabase
       .from('zones')
       .select('id')
       .eq('location_id', locationId)
 
+    if (zoneError) {
+      settleLoad('locationLots', zoneError)
+      return
+    }
     if (allInventoryFetchInFlight) return
 
     const zoneIds = ((zoneRows as { id: string }[]) ?? []).map((z) => z.id)
@@ -851,34 +873,15 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       return
     }
 
-    const { data } = await supabase
-      .from('inventory_entries')
-      .select(`
-          id, product_id, zone_id, tier, quantity_boxes,
-          barcode, expiry_date, is_price_reduced, discount_percent,
-          is_special, is_checked, updated_at, notes,
-          product:products(
-            id, name, image_url, is_archived, is_discontinued,
-            ignore_expiry_warning, ignore_stock_warning,
-            low_warning_boxes, low_critical_boxes, warning_days,
-            category_level1_id, category_level2_id, updated_at
-          ),
-          zone:zones(
-            id, name, cells, location_id,
-            has_tiers, tier_count, color, updated_at
-          )
-        `)
-      .in('zone_id', zoneIds)
+    const { data, error } = await fetchLots(LOT_SELECT, (q) => q.in('zone_id', zoneIds))
+    settleLoad('locationLots', error)
+    if (!data || allInventoryFetchInFlight) return
 
-    if (allInventoryFetchInFlight) return
-
-    // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type InventoryEntry sau projection
-    const entries = (data as unknown as InventoryEntry[]) || []
     // MERGE: giữ entries kho/location khác, chỉ thay entries thuộc zone set này
     set((s) => ({
       inventoryEntries: [
         ...s.inventoryEntries.filter((entry) => !zoneIdSet.has(entry.zone_id)),
-        ...entries,
+        ...data,
       ],
     }))
   },
@@ -887,33 +890,10 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     const seq = ++allInventoryFetchSeq
     allInventoryFetchInFlight = true
     try {
-      const { data, error } = await supabase
-        .from('inventory_entries')
-        .select(`
-          id, product_id, zone_id, tier, quantity_boxes,
-          barcode, expiry_date, is_price_reduced, discount_percent,
-          is_special, is_checked, updated_at, notes,
-          product:products(
-            id, name, image_url, is_archived, is_discontinued,
-            ignore_expiry_warning, ignore_stock_warning,
-            low_warning_boxes, low_critical_boxes, warning_days,
-            category_level1_id, category_level2_id, updated_at
-          ),
-          zone:zones(
-            id, name, cells, location_id,
-            has_tiers, tier_count, color, updated_at
-          )
-        `)
-      if (error) {
-        if (__DEV__) console.error('[warehouseStore] fetchAllInventoryEntries:', error)
-        return { error: getErrorMessage(error, 'fetch') }
-      }
+      const { data, error } = await fetchLots(LOT_SELECT)
       // Chỉ apply nếu vẫn là lần fetchAll mới nhất
-      // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type InventoryEntry sau projection
-      if (seq === allInventoryFetchSeq) {
-        set({ inventoryEntries: (data as unknown as InventoryEntry[]) ?? [] })
-      }
-      return { error: null }
+      if (data && seq === allInventoryFetchSeq) set({ inventoryEntries: data })
+      return settleLoad('allLots', error)
     } finally {
       if (seq === allInventoryFetchSeq) {
         allInventoryFetchInFlight = false
@@ -922,102 +902,38 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   fetchDiscountedEntries: async () => {
-    try {
-      const { data, error } = await supabase
-        .from('inventory_entries')
-        .select(`
-        id, product_id, zone_id, tier, quantity_boxes,
-        barcode, expiry_date, is_price_reduced, discount_percent,
-        is_special, is_checked, updated_at, notes,
-        product:products(
-          id, name, image_url, is_archived, is_discontinued,
-          ignore_expiry_warning, ignore_stock_warning,
-          low_warning_boxes, low_critical_boxes, warning_days,
-          category_level1_id, category_level2_id, updated_at
-        ),
-        zone:zones(
-          id, name, cells, location_id,
-          has_tiers, tier_count, color, updated_at
-        )
-      `)
-        .eq('is_price_reduced', true)
-      if (error) {
-        if (__DEV__) console.error('[warehouseStore] fetchDiscountedEntries:', error)
-        return { error: getErrorMessage(error, 'fetch') }
-      }
-      set({ discountedEntries: (data as unknown as InventoryEntry[]) ?? [] })
-      return { error: null }
-    } catch (e) {
-      if (__DEV__) console.error('[warehouseStore] fetchDiscountedEntries:', e)
-      return { error: getErrorMessage(e, 'fetch') }
-    }
+    const { data, error } = await fetchLots(LOT_SELECT, (q) => q.eq('is_price_reduced', true))
+    if (data) set({ discountedEntries: data })
+    return settleLoad('discountedLots', error)
   },
 
   fetchProductsScreenEntries: async (locationId) => {
-    try {
-      const projection = `
-          id, product_id, zone_id, tier, quantity_boxes,
-          barcode, expiry_date, is_price_reduced, discount_percent,
-          is_special, is_checked, updated_at, notes,
-          product:products(
-            id, name, image_url, is_archived, is_discontinued,
-            ignore_expiry_warning, ignore_stock_warning,
-            low_warning_boxes, low_critical_boxes, warning_days,
-            category_level1_id, category_level2_id, updated_at
-          ),
-          zone:zones(
-            id, name, cells, location_id,
-            has_tiers, tier_count, color, updated_at
-          )
-        `
-
-      if (locationId) {
-        // Zone IDs theo location từ DB — giống fetchInventoryByLocationSilent, nhưng set riêng
-        const { data: zoneRows, error: zoneErr } = await supabase
-          .from('zones')
-          .select('id')
-          .eq('location_id', locationId)
-        if (zoneErr) {
-          if (__DEV__) console.error('[warehouseStore] fetchProductsScreenEntries (zones):', zoneErr)
-          return
-        }
-        const zoneIds = ((zoneRows as { id: string }[]) ?? []).map((z) => z.id)
-        if (zoneIds.length === 0) {
-          set({ productsScreenEntries: [] })
-          return
-        }
-        const { data, error } = await supabase
-          .from('inventory_entries')
-          .select(projection)
-          .in('zone_id', zoneIds)
-        if (error) {
-          if (__DEV__) console.error('[warehouseStore] fetchProductsScreenEntries:', error)
-          return
-        }
-        // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type InventoryEntry sau projection
-        set({ productsScreenEntries: (data as unknown as InventoryEntry[]) ?? [] })
-        return
-      }
-
-      const { data, error } = await supabase
-        .from('inventory_entries')
-        .select(projection)
-      if (error) {
-        if (__DEV__) console.error('[warehouseStore] fetchProductsScreenEntries:', error)
-        return
-      }
-      // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type InventoryEntry sau projection
-      set({ productsScreenEntries: (data as unknown as InventoryEntry[]) ?? [] })
-    } catch (e) {
-      if (__DEV__) console.error('[warehouseStore] fetchProductsScreenEntries:', e)
+    const seq = ++productsScreenFetchSeq
+    let zoneIds: string[] | null = null
+    if (locationId) {
+      // Zone IDs theo location từ DB — giống fetchInventoryByLocationSilent, nhưng set riêng
+      const { data: zoneRows, error: zoneError } = await supabase
+        .from('zones')
+        .select('id')
+        .eq('location_id', locationId)
+      if (zoneError) return settleLoad('productsScreenLots', zoneError)
+      zoneIds = ((zoneRows as { id: string }[]) ?? []).map((z) => z.id)
     }
+
+    if (zoneIds && zoneIds.length === 0) {
+      if (seq === productsScreenFetchSeq) set({ productsScreenEntries: [] })
+      return { error: null }
+    }
+
+    const ids = zoneIds
+    const { data, error } = await fetchLots(LOT_SELECT, ids ? (q) => q.in('zone_id', ids) : undefined)
+    if (data && seq === productsScreenFetchSeq) set({ productsScreenEntries: data })
+    return settleLoad('productsScreenLots', error)
   },
 
   fetchExpiryEntries: async () => {
-    try {
-      const { data, error } = await supabase
-        .from('inventory_entries')
-        .select(`
+    const { data, error } = await fetchLots(
+      `
         id, product_id, zone_id, quantity_boxes,
         expiry_date, is_price_reduced, discount_percent,
         updated_at, notes,
@@ -1027,43 +943,25 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           low_warning_boxes, low_critical_boxes, updated_at
         ),
         zone:zones(id, location_id)
-      `)
-        .not('expiry_date', 'is', null)
-      if (error) {
-        if (__DEV__) console.error('[warehouseStore] fetchExpiryEntries:', error)
-        return { error: getErrorMessage(error, 'fetch') }
-      }
-      set({ expiryEntries: (data as unknown as InventoryEntry[]) ?? [] })
-      return { error: null }
-    } catch (e) {
-      if (__DEV__) console.error('[warehouseStore] fetchExpiryEntries:', e)
-      return { error: getErrorMessage(e, 'fetch') }
-    }
+      `,
+      (q) => q.not('expiry_date', 'is', null),
+    )
+    if (data) set({ expiryEntries: data })
+    return settleLoad('expiryLots', error)
   },
 
   fetchLowStockEntries: async () => {
-    try {
-      const { data, error } = await supabase
-        .from('inventory_entries')
-        .select(`
-        id, product_id, zone_id, quantity_boxes, updated_at,
-        product:products(
-          id, name, is_archived, is_discontinued,
-          ignore_stock_warning,
-          low_warning_boxes, low_critical_boxes
-        ),
-        zone:zones(id, location_id)
-      `)
-      if (error) {
-        if (__DEV__) console.error('[warehouseStore] fetchLowStockEntries:', error)
-        return { error: getErrorMessage(error, 'fetch') }
-      }
-      set({ lowStockEntries: (data as unknown as InventoryEntry[]) ?? [] })
-      return { error: null }
-    } catch (e) {
-      if (__DEV__) console.error('[warehouseStore] fetchLowStockEntries:', e)
-      return { error: getErrorMessage(e, 'fetch') }
-    }
+    const { data, error } = await fetchLots(`
+      id, product_id, zone_id, quantity_boxes, updated_at,
+      product:products(
+        id, name, is_archived, is_discontinued,
+        ignore_stock_warning,
+        low_warning_boxes, low_critical_boxes
+      ),
+      zone:zones(id, location_id)
+    `)
+    if (data) set({ lowStockEntries: data })
+    return settleLoad('lowStockLots', error)
   },
 
   fetchProductLots: async (productId) => {
@@ -1103,54 +1001,18 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     if (matchedProducts.length === 0) return []
 
     const productIds = matchedProducts.map((p) => p.id)
-    const { data } = await supabase
-      .from('inventory_entries')
-      .select(`
-        id, product_id, zone_id, tier, quantity_boxes,
-        barcode, expiry_date, is_price_reduced, discount_percent,
-        is_special, is_checked, updated_at, notes,
-        product:products(
-          id, name, image_url, is_archived, is_discontinued,
-          ignore_expiry_warning, ignore_stock_warning,
-          low_warning_boxes, low_critical_boxes, warning_days,
-          category_level1_id, category_level2_id, updated_at
-        ),
-        zone:zones(
-          id, name, cells, location_id,
-          has_tiers, tier_count, color, updated_at
-        )
-      `)
-      .in('product_id', productIds)
-
-    // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type InventoryEntry sau projection
-    return (data || []) as unknown as InventoryEntry[]
+    const { data, error } = await fetchLots(LOT_SELECT, (q) => q.in('product_id', productIds))
+    settleLoad('searchLots', error)
+    return data ?? []
   },
 
   searchInventoryByBarcode: async (barcode) => {
     const normalized = barcode.trim().toLowerCase()
     if (!normalized) return []
 
-    const { data } = await supabase
-      .from('inventory_entries')
-      .select(`
-        id, product_id, zone_id, tier, quantity_boxes,
-        barcode, expiry_date, is_price_reduced, discount_percent,
-        is_special, is_checked, updated_at, notes,
-        product:products(
-          id, name, image_url, is_archived, is_discontinued,
-          ignore_expiry_warning, ignore_stock_warning,
-          low_warning_boxes, low_critical_boxes, warning_days,
-          category_level1_id, category_level2_id, updated_at
-        ),
-        zone:zones(
-          id, name, cells, location_id,
-          has_tiers, tier_count, color, updated_at
-        )
-      `)
-      .ilike('barcode', `%${normalized}%`)
-
-    // TODO: refactor — cast tạm vì Supabase infer hẹp hơn type InventoryEntry sau projection
-    return (data || []) as unknown as InventoryEntry[]
+    const { data, error } = await fetchLots(LOT_SELECT, (q) => q.ilike('barcode', `%${normalized}%`))
+    settleLoad('barcodeLots', error)
+    return data ?? []
   },
 
   searchByBarcode: async (barcode) => {
@@ -1704,14 +1566,16 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   fetchDiscontinuedProducts: async () => {
-    const { data: discontinuedList } = await supabase
-      .from('products')
-      .select('*')
-      .eq('is_discontinued', true)
-      .eq('is_archived', false)
-      .order('name')
-
-    const rows = discontinuedList ?? []
+    const { data: rows, error } = await fetchAllRows<Product>((countOption) =>
+      supabase
+        .from('products')
+        .select('*', countOption)
+        .eq('is_discontinued', true)
+        .eq('is_archived', false),
+    )
+    settleLoad('discontinuedProducts', error)
+    // Tải lỗi → không được coi các SP còn lại là "đã nhập lại".
+    if (!rows) return
     const serverDiscontinuedIds = new Set(rows.map((p) => p.id))
 
     set((s) => {

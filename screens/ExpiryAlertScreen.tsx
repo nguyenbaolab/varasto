@@ -16,6 +16,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useThemeStore } from '../stores/themeStore'
 import { useIsAdmin } from '../stores/authStore'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../utils/fetchAllRows'
 import {
   bootstrapExpiryNotifications,
   type AppSettings,
@@ -83,8 +84,12 @@ export default function ExpiryAlertScreen() {
             .select('id, notification_enabled, notification_time, updated_at')
             .limit(1)
             .maybeSingle(),
-          supabase.from('inventory_entries').select('*'),
-          supabase.from('products').select('*').eq('is_archived', false),
+          fetchAllRows<InventoryEntry>((countOption) =>
+            supabase.from('inventory_entries').select('*', countOption),
+          ),
+          fetchAllRows<Product>((countOption) =>
+            supabase.from('products').select('*', countOption).eq('is_archived', false),
+          ),
           supabase.from('locations').select('*'),
           supabase.from('zones').select('*'),
         ])
@@ -100,21 +105,18 @@ export default function ExpiryAlertScreen() {
         setMinuteDraft(m?.padStart(2, '0') ?? '00')
       }
 
-      if (entriesRes.error && __DEV__) {
-        console.error('[ExpiryAlert] fetch entries:', entriesRes.error)
-      }
-      if (productsRes.error && __DEV__) {
-        console.error('[ExpiryAlert] fetch products:', productsRes.error)
-      }
-      if (locationsRes.error && __DEV__) {
-        console.error('[ExpiryAlert] fetch locations:', locationsRes.error)
-      }
-      if (zonesRes.error && __DEV__) {
-        console.error('[ExpiryAlert] fetch zones:', zonesRes.error)
+      const loadError =
+        entriesRes.error ?? productsRes.error ?? locationsRes.error ?? zonesRes.error
+      if (loadError) {
+        if (__DEV__) console.error('[ExpiryAlert] fetch data:', loadError)
+        // Không hiện danh sách tải dở; giữ dữ liệu cũ và cho tải lại ngay.
+        lastFetchRef.current = 0
+        Alert.alert('Lỗi', 'Không tải được đủ danh sách hàng hết hạn. Mở lại màn hình để thử lại.')
+        return
       }
 
-      setInventoryEntries((entriesRes.data ?? []) as InventoryEntry[])
-      setProducts((productsRes.data ?? []) as Product[])
+      setInventoryEntries(entriesRes.data ?? [])
+      setProducts(productsRes.data ?? [])
       setAllLocations((locationsRes.data ?? []) as Location[])
       setZones((zonesRes.data ?? []) as Zone[])
       setDataReady(true)

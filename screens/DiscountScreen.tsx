@@ -192,9 +192,9 @@ export default function DiscountScreen() {
       let cancelled = false
       void (async () => {
         setLoading(true)
-        await fetchProducts()
-        await fetchDiscountedEntries()
-        markFetched(TTL_DISCOUNT_SCREEN)
+        const products = await fetchProducts()
+        const discounted = await fetchDiscountedEntries()
+        if (!products.error && !discounted.error) markFetched(TTL_DISCOUNT_SCREEN)
         if (!cancelled) setLoading(false)
       })()
 

@@ -328,6 +328,19 @@ export default function App() {
     return () => stopTimer()
   }, [session, updateActivity, startTimer, stopTimer])
 
+  // Tải dữ liệu lỗi → báo (tối đa 1 lần / 30s), không âm thầm hiện dữ liệu thiếu.
+  const loadErrorSeq = useWarehouseStore((s) => s.loadErrorSeq)
+  const lastLoadAlertRef = useRef(0)
+  useEffect(() => {
+    if (!session || loadErrorSeq === 0) return
+    if (Date.now() - lastLoadAlertRef.current < 30_000) return
+    lastLoadAlertRef.current = Date.now()
+    Alert.alert(
+      'Lỗi tải dữ liệu',
+      'Không tải được đủ dữ liệu. Số liệu trên màn hình có thể cũ hoặc thiếu. Mở lại màn hình để thử lại.',
+    )
+  }, [loadErrorSeq])
+
   // F24: load user_profiles sau khi có session; guard disabled / thiếu profile
   useEffect(() => {
     if (!session) {
@@ -398,7 +411,11 @@ export default function App() {
       if (__DEV__) console.warn(`[App] warm-cache ${label}:`, err)
     }
 
-    // 8 group độc lập — lỗi 1 group không chặn group khác
+    // 8 group độc lập — lỗi 1 group không chặn group khác.
+    // Chỉ markFetched khi tải được, để lần mở màn sau thử lại.
+    const markIfOk = (key: string, ...results: { error: string | null }[]) => {
+      if (results.every((r) => !r.error)) store.markFetched(key)
+    }
     void store
       .fetchOrderLists()
       .then(() => store.markFetched('orderList'))
@@ -411,8 +428,7 @@ export default function App() {
 
     void store
       .fetchProducts()
-      .then(() => store.fetchDiscountedEntries())
-      .then(() => store.markFetched('discountScreen'))
+      .then(async (products) => markIfOk('discountScreen', products, await store.fetchDiscountedEntries()))
       .catch((err) => warn('discountScreen', err))
 
     void Promise.all([
@@ -420,7 +436,7 @@ export default function App() {
       store.fetchExpiryEntries(),
       store.fetchLowStockEntries(),
     ])
-      .then(() => store.markFetched('notificationsScreen'))
+      .then((results) => markIfOk('notificationsScreen', ...results))
       .catch((err) => warn('notificationsScreen', err))
 
     void store
@@ -449,7 +465,7 @@ export default function App() {
 
     void store
       .fetchProductsScreenEntries()
-      .then(() => store.markFetched('productsEntries:all'))
+      .then((result) => markIfOk('productsEntries:all', result))
       .catch((err) => warn('productsEntries:all', err))
   }, [bootstrapDone])
 

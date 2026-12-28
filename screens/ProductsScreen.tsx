@@ -181,7 +181,9 @@ export default function ProductsScreen() {
     if (showArchived) return
     const { shouldRefetch, markFetched } = useWarehouseStore.getState()
     if (!shouldRefetch('productsCatalog', FOCUS_FETCH_TTL_MS)) return
-    void fetchProducts().then(() => markFetched('productsCatalog'))
+    void fetchProducts().then(({ error }) => {
+      if (!error) markFetched('productsCatalog')
+    })
   }, [fetchProducts, showArchived])
 
   // All locations — nguồn duy nhất (đơn vị theo type + FilterModal); B10 gộp #1+#2
@@ -277,8 +279,8 @@ export default function ProductsScreen() {
       const { shouldRefetch, markFetched } = useWarehouseStore.getState()
       if (!shouldRefetch(ttlKey, FOCUS_FETCH_TTL_MS)) return
       void (async () => {
-        await fetchProductsScreenEntries(filterLocationId ?? undefined)
-        markFetched(ttlKey)
+        const { error } = await fetchProductsScreenEntries(filterLocationId ?? undefined)
+        if (!error) markFetched(ttlKey)
       })()
     }, [filterLocationId, fetchProductsScreenEntries]),
   )
@@ -630,8 +632,8 @@ export default function ProductsScreen() {
     setIsCreatingProduct(false)
     closeCreateProductModal()
     // Bypass TTL productsCatalog — SP mới cần catalog tươi ngay; mark để tránh remount fetch thừa
-    void fetchProducts().then(() => {
-      useWarehouseStore.getState().markFetched('productsCatalog')
+    void fetchProducts().then(({ error }) => {
+      if (!error) useWarehouseStore.getState().markFetched('productsCatalog')
     })
     void fetchProductsPage({
       page: 0,

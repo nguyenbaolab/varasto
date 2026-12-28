@@ -18,6 +18,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useThemeStore } from '../stores/themeStore'
 import { supabase } from '../lib/supabase'
+import { fetchAllRows } from '../utils/fetchAllRows'
 import { Location } from '../types'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
 
@@ -44,21 +45,26 @@ async function buildSkuCountByLocation(locationsList: Location[]): Promise<Map<s
   if (zoneToLoc.size === 0) return map
 
   const zoneIds = [...zoneToLoc.keys()]
-  const { data: inv } = await supabase
-    .from('inventory_entries')
-    .select('product_id, zone_id')
-    .in('zone_id', zoneIds)
+  const { data: inv } = await fetchAllRows<{ id: string; product_id: string; zone_id: string }>(
+    (countOption) =>
+      supabase
+        .from('inventory_entries')
+        .select('id, product_id, zone_id', countOption)
+        .in('zone_id', zoneIds),
+  )
+  // Đếm trên dữ liệu thiếu sẽ sai → để trống số SKU.
+  if (!inv) return map
 
   const productsByLoc = new Map<string, Set<string>>()
-  for (const row of inv ?? []) {
-    const locId = zoneToLoc.get(row.zone_id as string)
+  for (const row of inv) {
+    const locId = zoneToLoc.get(row.zone_id)
     if (!locId) continue
     let set = productsByLoc.get(locId)
     if (!set) {
       set = new Set()
       productsByLoc.set(locId, set)
     }
-    if (row.product_id) set.add(row.product_id as string)
+    if (row.product_id) set.add(row.product_id)
   }
 
   for (const [locId, set] of productsByLoc) {

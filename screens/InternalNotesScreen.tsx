@@ -110,10 +110,10 @@ export default function InternalNotesScreen() {
       let cancelled = false
       void (async () => {
         setLoading(true)
-        await fetchProducts()
+        const products = await fetchProducts()
         await fetchInternalNoteFolders()
         await fetchInternalNotes()
-        markFetched(TTL_INTERNAL_NOTES_SCREEN)
+        if (!products.error) markFetched(TTL_INTERNAL_NOTES_SCREEN)
         if (!cancelled) setLoading(false)
       })()
       return () => {

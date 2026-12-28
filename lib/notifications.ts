@@ -1,6 +1,7 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { supabase } from './supabase'
+import { fetchAllRows } from '../utils/fetchAllRows'
 import {
   buildScheduleExpiryCounts,
   formatWhMarketLabel,
@@ -194,28 +195,27 @@ export async function bootstrapExpiryNotifications(): Promise<void> {
     }
 
     const [entriesRes, productsRes, locationsRes, zonesRes] = await Promise.all([
-      supabase.from('inventory_entries').select('*'),
-      supabase.from('products').select('*').eq('is_archived', false),
+      fetchAllRows<InventoryEntry>((countOption) =>
+        supabase.from('inventory_entries').select('*', countOption),
+      ),
+      fetchAllRows<Product>((countOption) =>
+        supabase.from('products').select('*', countOption).eq('is_archived', false),
+      ),
       supabase.from('locations').select('*'),
       supabase.from('zones').select('*'),
     ])
 
-    if (entriesRes.error && __DEV__) {
-      console.error('[notifications] fetch entries:', entriesRes.error)
-    }
-    if (productsRes.error && __DEV__) {
-      console.error('[notifications] fetch products:', productsRes.error)
-    }
-    if (locationsRes.error && __DEV__) {
-      console.error('[notifications] fetch locations:', locationsRes.error)
-    }
-    if (zonesRes.error && __DEV__) {
-      console.error('[notifications] fetch zones:', zonesRes.error)
+    const loadError =
+      entriesRes.error ?? productsRes.error ?? locationsRes.error ?? zonesRes.error
+    if (loadError) {
+      // Số đếm từ dữ liệu thiếu sẽ sai — giữ lịch nhắc cũ.
+      if (__DEV__) console.error('[notifications] fetch data:', loadError)
+      return
     }
 
     const counts = buildScheduleExpiryCounts(
-      (entriesRes.data ?? []) as InventoryEntry[],
-      (productsRes.data ?? []) as Product[],
+      entriesRes.data ?? [],
+      productsRes.data ?? [],
       (locationsRes.data ?? []) as Location[],
       (zonesRes.data ?? []) as Zone[],
     )
