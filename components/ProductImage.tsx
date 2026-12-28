@@ -8,9 +8,9 @@ type Props = {
 }
 
 /**
- * Ảnh cho mọi danh sách và lưới: hiện ảnh nhỏ, thiếu thì tự dùng ảnh gốc,
- * cache cả RAM và đĩa nên lật lại trang không tải lại.
- * Xem ảnh lớn dùng ImageViewerModal (ảnh gốc).
+ * Image for every list and grid: shows the thumbnail, falls back to the original,
+ * and caches in memory and on disk, so paging back does not download again.
+ * The full-size view uses ImageViewerModal (original image).
  */
 export default function ProductImage({ uri, style }: Props) {
   const [failedThumb, setFailedThumb] = useState<string | null>(null)
@@ -27,7 +27,7 @@ export default function ProductImage({ uri, style }: Props) {
         if (source.isThumbnail) setFailedThumb(source.uri)
       }}
       onLoad={() => {
-        // Ảnh gốc tải được mà ảnh nhỏ thì không → ảnh nhỏ chưa có, đừng hỏi lại.
+        // Original loaded but the thumbnail did not: there is none yet, stop asking for it.
         if (!source.isThumbnail && failedThumb) thumbnailTracker.markMissing(failedThumb)
       }}
     />

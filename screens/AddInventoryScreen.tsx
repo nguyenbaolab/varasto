@@ -146,9 +146,9 @@ export default function AddInventoryScreen() {
 
   useEffect(() => {
     fetchLocations()
-    // Không tải lại mỗi lần mount: request async có thể hoàn thành
-    // SAU addProduct và ghi đè store → mất SP mới trên tab Sản phẩm (KI-005).
-    // Chỉ fetch khi store chưa có danh sách (edge: vào thẳng màn này).
+    // Do not reload on every mount: the async request can finish
+    // AFTER addProduct and overwrite the store, losing the new product on the Products tab (KI-005).
+    // Fetch only when the store has no list yet (edge case: opening this screen directly).
     if (useWarehouseStore.getState().products.length === 0) {
       void ensureProducts()
     }

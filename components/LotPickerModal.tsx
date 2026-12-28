@@ -68,7 +68,7 @@ export default function LotPickerModal({
   )?.id
   const everyLotOverdue = allStockOverdue(lots, today)
 
-  // Tick sẵn lô gợi ý một lần mỗi khi mở; không đè lựa chọn của người dùng sau đó.
+  // Pre-tick the suggested lot once per opening; never override the user's later choice.
   const openedRef = useRef(false)
   useEffect(() => {
     if (!visible) {

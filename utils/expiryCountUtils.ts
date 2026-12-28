@@ -17,7 +17,7 @@ export type ExpiryModeCounts = {
   market: number
 }
 
-/** Format "X lô (kho) · Y lô (siêu thị)" — bỏ phần 0; null nếu cả hai = 0 */
+/** Formats "X lô (kho) · Y lô (siêu thị)", omitting zero parts; null when both are 0. */
 export function formatWhMarketLabel(warehouse: number, market: number): string | null {
   const parts: string[] = []
   if (warehouse > 0) parts.push(`${warehouse} lô (kho)`)
@@ -25,7 +25,7 @@ export function formatWhMarketLabel(warehouse: number, market: number): string |
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-/** Một dòng lô hết hạn cho UI ExpiryAlert */
+/** One expiring-lot row for the ExpiryAlert UI. */
 export type ExpiringEntryItem = {
   entryId: string
   productId: string

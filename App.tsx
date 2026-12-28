@@ -329,7 +329,7 @@ export default function App() {
     return () => stopTimer()
   }, [session, updateActivity, startTimer, stopTimer])
 
-  // Tải dữ liệu lỗi → báo (tối đa 1 lần / 30s), không âm thầm hiện dữ liệu thiếu.
+  // Report failed data loads (at most once per 30s) instead of silently showing partial data.
   const loadErrorSeq = useWarehouseStore((s) => s.loadErrorSeq)
   const lastLoadAlertRef = useRef(0)
   useEffect(() => {
@@ -405,7 +405,7 @@ export default function App() {
     }
   }, [session, fetchCurrentUserProfile, clearCurrentUserProfile, updateLastLogin])
 
-  // Đặt lại lịch nhắc khi dữ liệu đổi hoặc khi quay lại app.
+  // Reschedule reminders when data changes or when the app is reopened.
   useEffect(() => {
     if (!session) return
     return startExpiryReminderRefresh()
@@ -422,9 +422,9 @@ export default function App() {
       if (__DEV__) console.warn(`[App] warm-cache ${label}:`, err)
     }
 
-    // Mỗi group độc lập — lỗi 1 group không chặn group khác.
-    // Tab «Hôm nay» là tab đầu nên tự tải dữ liệu của nó.
-    // Chỉ markFetched khi tải được, để lần mở màn sau thử lại.
+    // Each group is independent: an error in one does not block the others.
+    // The «Hôm nay» tab is the first one, so it loads its own data.
+    // markFetched only on success, so the next screen open retries.
     const markIfOk = (key: string, ...results: { error: string | null }[]) => {
       if (results.every((r) => !r.error)) store.markFetched(key)
     }
@@ -445,7 +445,7 @@ export default function App() {
       .then(() => store.markFetched('internalNotesScreen'))
       .catch((err) => warn('internalNotesScreen', err))
 
-    // "Không nhập nữa" tự tải khi mở màn; ở đây chỉ cần số liệu cho Cài đặt.
+    // The "Không nhập nữa" screen loads itself when opened; only the count for Settings is needed here.
     void store
       .fetchInternalNotes()
       .then(() => {

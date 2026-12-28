@@ -35,7 +35,7 @@ export default function ExpiryDateField({ value, onChangeText, inputStyle }: Pro
   const [view, setView] = useState<{ year: number; month: number } | null>(null)
 
   const checked = checkExpiryInput(value)
-  // Không báo lỗi khi đang gõ dở.
+  // No error while the value is still being typed.
   const error = touched || value.length >= 10 ? checked.error : null
   const monthOnly = checked.iso !== null && /^\d{1,2}[/.-]\d{4}$/.test(value.trim())
 

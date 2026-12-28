@@ -52,7 +52,7 @@ async function buildSkuCountByLocation(locationsList: Location[]): Promise<Map<s
         .select('id, product_id, zone_id', countOption)
         .in('zone_id', zoneIds),
   )
-  // Đếm trên dữ liệu thiếu sẽ sai → để trống số SKU.
+  // Counting partial data would be wrong: leave the SKU counts empty.
   if (!inv) return map
 
   const productsByLoc = new Map<string, Set<string>>()

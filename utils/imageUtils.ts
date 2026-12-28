@@ -131,7 +131,7 @@ async function uploadImage(objectPath: string, uri: string): Promise<string> {
 }
 
 /**
- * Nén ảnh (JPEG 80%, max 1200px cạnh dài), upload kèm ảnh nhỏ và trả về public URL.
+ * Compresses an image (JPEG 80%, max 1200px long edge), uploads it with a thumbnail and returns the public URL.
  */
 export async function uploadProductImage(productId: string, uri: string): Promise<string> {
   try {
@@ -143,7 +143,7 @@ export async function uploadProductImage(productId: string, uri: string): Promis
 }
 
 /**
- * Nén và upload ảnh ghi chú nội bộ lên Storage `notes/{noteId}.jpg` (kèm ảnh nhỏ).
+ * Compresses and uploads an internal note image to Storage `notes/{noteId}.jpg` (with a thumbnail).
  */
 export async function uploadNoteImage(noteId: string, uri: string): Promise<string> {
   try {
@@ -155,7 +155,7 @@ export async function uploadNoteImage(noteId: string, uri: string): Promise<stri
 }
 
 /**
- * Xóa ảnh sản phẩm và ảnh nhỏ trên Storage; bỏ qua nếu file không tồn tại.
+ * Deletes a product image and its thumbnail from Storage; missing files are ignored.
  */
 export async function deleteProductImage(productId: string): Promise<void> {
   try {
@@ -166,7 +166,7 @@ export async function deleteProductImage(productId: string): Promise<void> {
   }
 }
 
-/** Xóa ảnh ghi chú và ảnh nhỏ trên Storage; bỏ qua nếu file không tồn tại. */
+/** Deletes a note image and its thumbnail from Storage; missing files are ignored. */
 export async function deleteNoteImage(noteId: string): Promise<void> {
   try {
     await removeImageWithThumbnails(supabase.storage.from(IMAGE_BUCKET), noteImagePath(noteId))

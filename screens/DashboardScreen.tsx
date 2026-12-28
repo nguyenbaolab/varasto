@@ -285,7 +285,7 @@ export default function DashboardScreen() {
     refreshDataRef.current = refreshData
   }, [refreshData])
 
-  // Chỉ tải lại khi màn đang mở; thay đổi đến lúc ở màn khác được áp khi quay lại.
+  // Reload only while the screen is open; changes made elsewhere are applied on return.
   const markRealtimeLoaded = useRealtimeRefresh('dashboard-realtime', REALTIME_TABLES, () => {
     void refreshDataRef.current?.('realtime')
   })

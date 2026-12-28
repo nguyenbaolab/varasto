@@ -135,7 +135,7 @@ async function loadAndSchedule(): Promise<void> {
 
   let items: ExpiringEntryItem[] = []
   if (settings.notification_enabled) {
-    // Dùng chung danh sách sản phẩm và lô có hạn với app — không tải thêm bản riêng.
+    // Reuses the app's product list and dated lots instead of loading separate copies.
     const store = useWarehouseStore.getState()
     const [productsRes, entriesRes, placesRes] = await Promise.all([
       store.ensureProducts(),
@@ -145,7 +145,7 @@ async function loadAndSchedule(): Promise<void> {
 
     const loadError = entriesRes.error ?? productsRes.error ?? placesRes.error
     if (loadError) {
-      // Số đếm từ dữ liệu thiếu sẽ sai — giữ lịch nhắc cũ.
+      // Counts from partial data would be wrong: keep the previous reminder schedule.
       if (__DEV__) console.error('[notifications] fetch data:', loadError)
       return
     }

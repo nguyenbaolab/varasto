@@ -117,7 +117,7 @@ export default function ImageViewerModal({ uri, onClose, onChangeImage }: Props)
     [uri],
   )
 
-  /** Ảnh chờ: ảnh nhỏ thường đã có trong cache từ danh sách. */
+  /** Placeholder: the thumbnail is usually already cached from the list. */
   const preview = uri ? thumbnailTracker.pick(uri) : null
 
   return (

@@ -125,7 +125,7 @@ export default function SettingsScreen() {
         })()
       }
 
-      // Nhóm B — products (số SKU) / notes / categories / audit
+      // Group B: products (SKU count) / notes / categories / audit
       if (!shouldRefetch(TTL_SETTINGS_MAIN, FOCUS_FETCH_TTL_MS)) return
       void (async () => {
         await ensureProducts()

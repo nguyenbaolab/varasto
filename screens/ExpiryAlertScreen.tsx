@@ -21,7 +21,7 @@ import {
   type AppSettings,
 } from '../lib/notifications'
 
-/** F35 — cài đặt thông báo hết hạn. */
+/** F35: expiry notification settings. */
 export default function ExpiryAlertScreen() {
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
@@ -130,7 +130,7 @@ export default function ExpiryAlertScreen() {
     void persistAndReschedule({ notification_time: next })
   }
 
-  // Element (không phải component) để ô giờ không mất focus khi vẽ lại.
+  // An element (not a component) so the time input keeps focus across re-renders.
   const listHeader = (
     <>
       <Text style={[styles.note, { color: colors.sub }]}>

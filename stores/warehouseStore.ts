@@ -28,11 +28,11 @@ import { sameDiscount, type DiscountValue } from '../utils/discountEdit'
 /** KI-064 — chặn Realtime location-merge ghi đè khi đang fetch full inventory */
 let allInventoryFetchInFlight = false
 let allInventoryFetchSeq = 0
-/** Dữ liệu vừa tải trong khoảng này thì không tải lại khi một màn chỉ cần "có dữ liệu". */
+/** Data loaded within this window is not reloaded when a screen only needs "some data". */
 const PRODUCTS_FRESH_MS = 30_000
 let productsInFlight: Promise<{ error: string | null }> | null = null
 let productsLoadedAt = 0
-/** Các lượt tải đang chạy, để nơi gọi trùng dùng chung kết quả. */
+/** Loads currently running, so duplicate callers share the result. */
 const sharedLoads = new Map<string, Promise<{ error: string | null }>>()
 
 function shareLoad(key: string, load: () => Promise<{ error: string | null }>) {
@@ -49,7 +49,7 @@ function shareLoad(key: string, load: () => Promise<{ error: string | null }>) {
 let openingDraftLists: Promise<OrderList[] | null> | null = null
 const addingToOrderList = new Map<string, Promise<AddToOrderResult>>()
 
-/** Chỉ kết quả của lần fetch mới nhất được ghi vào store. */
+/** Only the result of the latest fetch is written to the store. */
 let productsFetchSeq = 0
 let productsScreenFetchSeq = 0
 
@@ -67,7 +67,7 @@ const PRODUCT_PAGE_SELECT = `
   low_warning_boxes, low_critical_boxes, warning_days
 `
 
-/** Lô kèm sản phẩm + zone — dùng chung cho mọi màn cần đủ thông tin lô. */
+/** Lot with its product and zone, shared by every screen that needs full lot details. */
 const LOT_SELECT = `
   id, product_id, zone_id, tier, quantity_boxes,
   barcode, expiry_date, is_price_reduced, discount_percent,
@@ -84,7 +84,7 @@ const LOT_SELECT = `
   )
 `
 
-/** Tải đủ mọi lô (quá 1000 lô vẫn đủ); lỗi giữa chừng → không trả phần đã tải. */
+/** Loads every lot (also beyond 1000); on a midway error, returns none of the loaded part. */
 function fetchLots(select: string, filter?: (query: any) => any) {
   return fetchAllRows<InventoryEntry>((countOption) => {
     const query = supabase.from('inventory_entries').select(select, countOption)
@@ -146,7 +146,7 @@ function withoutLot(state: LotLists, id: string): LotLists {
   }
 }
 
-/** Cùng thứ tự với trước: theo tên, trùng tên thì theo id cho ổn định. */
+/** Same order as before: by name, then by id for equal names so it stays stable. */
 function byName(a: Product, b: Product): number {
   return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 }
@@ -191,7 +191,7 @@ type WarehouseStore = {
   locateIntent: LocateIntent | null
   /** B13 — TTL timestamps theo key (vd 'orderList', 'pickingList'); warm-cache dùng chung */
   fetchTimestamps: Record<string, number>
-  /** Tăng mỗi lần một lượt tải dữ liệu bị lỗi (App báo người dùng). */
+  /** Incremented on every failed data load (App tells the user). */
   loadErrorSeq: number
   /** B13.7 — subtitle Settings (Kiểm hàng / Giảm giá / Thông báo hết hạn) */
   settingsSubtitles: {
@@ -228,11 +228,11 @@ type WarehouseStore = {
   fetchZones: (locationId: string) => Promise<void>
   /** Realtime / background — không bật isLoading (tránh unmount Map grid) */
   fetchZonesSilent: (locationId: string) => Promise<void>
-  /** Tải lại danh sách sản phẩm (mở app, sau khi sửa dữ liệu). */
+  /** Reloads the product list (app start, after editing data). */
   fetchProducts: () => Promise<{ error: string | null }>
-  /** Cho màn chỉ cần có danh sách: dùng lượt đang tải hoặc dữ liệu còn mới. */
+  /** For screens that only need a list: use the running load or still-fresh data. */
   ensureProducts: () => Promise<{ error: string | null }>
-  /** Đăng xuất: lần đăng nhập sau phải tải lại từ máy chủ. */
+  /** Sign-out: the next sign-in must load from the server again. */
   resetLoadCache: () => void
   /** KI-040 — ProductsScreen: search server-side + giảm payload (max 200) */
   fetchProductsPage: (params: {
@@ -408,7 +408,7 @@ type WarehouseStore = {
   deleteInternalNote: (id: string) => Promise<{ error: string | null }>
 }
 
-/** Ghi nhận kết quả một lần tải; trả về message cho caller. */
+/** Records the outcome of one load; returns the message for the caller. */
 function settleLoad(source: string, error: unknown): { error: string | null } {
   if (!error) return { error: null }
   if (__DEV__) console.error(`[warehouseStore] ${source}:`, error)
@@ -714,7 +714,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     sharedLoads.clear()
   },
 
-  // KI-040 hybrid: search/archived/image trên DB (đủ mọi trang); zone/stock/special filter local ở ProductsScreen
+  // KI-040 hybrid: search/archived/image filter in the DB (all pages); zone/stock/special filters run locally in ProductsScreen
   fetchProductsPage: async (params) => {
     set({ productsPageLoading: true })
     try {
@@ -958,7 +958,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   fetchInventoryByZone: async (zoneId) => {
     const { data, error } = await fetchLots(LOT_SELECT, (q) => q.eq('zone_id', zoneId))
     settleLoad('zoneLots', error)
-    // Lỗi → giữ nguyên lô đang có, không thay bằng danh sách thiếu.
+    // On error, keep the current lots instead of replacing them with a partial list.
     if (!data) return get().inventoryEntries.filter((entry) => entry.zone_id === zoneId)
     // KI-078 / B4: đang fetchAll → không merge store (tránh race); vẫn return cho ZoneDetailSheet
     if (!allInventoryFetchInFlight) {
@@ -1802,7 +1802,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         .eq('is_archived', false),
     )
     settleLoad('discontinuedProducts', error)
-    // Tải lỗi → không được coi các SP còn lại là "đã nhập lại".
+    // A failed load must not be read as "the remaining products were restocked".
     if (!rows) return
     const serverDiscontinuedIds = new Set(rows.map((p) => p.id))
 
@@ -1836,7 +1836,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     await fetchDiscontinuedProducts()
     if (zones.length === 0) return
 
-    // Một truy vấn cho mọi ô của kho, thay vì mỗi ô một truy vấn.
+    // One query for every slot in the warehouse, instead of one query per slot.
     const zoneIds = zones.map((z) => z.id)
     const { data, error } = await fetchLots(LOT_SELECT, (q) => q.in('zone_id', zoneIds))
     settleLoad('zoneLots', error)
@@ -2187,7 +2187,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       }),
     )
 
-    // Số đếm hạn bỏ lô vừa hết ngay, không chờ tải lại.
+    // Expiry counts drop emptied lots right away, without waiting for a reload.
     const newQtyById = new Map(
       results.filter((r) => !r.error).map((r) => [r.plan.entryId, r.plan.newQty]),
     )

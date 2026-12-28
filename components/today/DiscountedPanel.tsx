@@ -36,13 +36,13 @@ export type DiscountCardItem = {
   product: Product
 }
 
-/** Tải ảnh SP (ảnh nhỏ, thiếu thì ảnh gốc) → base64 để embed HTML/PDF */
+/** Downloads a product image (thumbnail, else original) as base64 to embed in HTML/PDF. */
 async function fetchImageAsBase64(url: string, uniqueKey: string): Promise<string | null> {
   try {
     const target = FileSystem.cacheDirectory + 'discount_thumb_' + uniqueKey + '.jpg'
     const thumb = thumbnailUrl(url)
     let result = thumb ? await FileSystem.downloadAsync(thumb, target) : null
-    // downloadAsync không throw khi 404 — phải xem status.
+    // downloadAsync does not throw on 404, so check the status.
     if (result?.status !== 200) result = await FileSystem.downloadAsync(url, target)
     if (result.status !== 200) return null
     const base64 = await FileSystem.readAsStringAsync(result.uri, {

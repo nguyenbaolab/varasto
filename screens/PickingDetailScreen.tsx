@@ -212,7 +212,7 @@ export default function PickingDetailScreen() {
     [inventoryEntries],
   )
 
-  /** Đánh dấu đã lấy; lô quá hạn thì hỏi lại trước. */
+  /** Marks an item as picked; asks again first for an overdue lot. */
   function handleTogglePicked(item: PickingListItem) {
     const next = !item.is_picked
     const expiry = entryById.get(item.inventory_entry_id)?.expiry_date
