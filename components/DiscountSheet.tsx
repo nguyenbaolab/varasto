@@ -66,7 +66,8 @@ function Sheet({ target, onClose, onSaved }: Props & { target: DiscountTarget })
     } else if (result.status === 'conflict') {
       const current = result.current
       setShown(discountValueOf(current))
-      setText(initialPercentText(current, target.suggestion))
+      // Show the other person's %, so confirming again does not replace it by itself.
+      setText(initialPercentText(current, current.is_price_reduced ? null : target.suggestion))
       setMessage(
         `Người khác vừa đổi lô này thành «${describeDiscount(current)}». Chưa lưu gì. Kiểm tra lại rồi bấm Xác nhận.`,
       )
@@ -157,6 +158,7 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   input: {
     flex: 1,
+    minWidth: 0,
     height: 48,
     borderWidth: 1,
     borderRadius: 8,

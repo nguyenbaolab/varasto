@@ -29,7 +29,7 @@ import type { InventoryEntry, Product } from '../../types'
 const NUM_COLUMNS = 3
 const CARD_MARGIN = 6
 const SCREEN_WIDTH = Dimensions.get('window').width
-const CARD_WIDTH = (SCREEN_WIDTH - CARD_MARGIN * (NUM_COLUMNS + 1) * 2) / NUM_COLUMNS
+const CARD_WIDTH = (SCREEN_WIDTH - CARD_MARGIN * (NUM_COLUMNS + 1) * 2 - CARD_MARGIN * (NUM_COLUMNS - 1)) / NUM_COLUMNS
 
 export type DiscountCardItem = {
   entry: InventoryEntry
@@ -472,7 +472,7 @@ export default function DiscountedPanel({
         keyExtractor={(item) => item.entry.id}
         numColumns={NUM_COLUMNS}
         initialNumToRender={4}
-        windowSize={7}
+        windowSize={5}
         contentContainerStyle={styles.grid}
         columnWrapperStyle={styles.row}
         ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.sub }]}>{emptyText}</Text>}

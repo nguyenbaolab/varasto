@@ -34,7 +34,7 @@ export default function LowStockList(props: Props) {
       keyExtractor={(card) => card.productId}
       initialNumToRender={8}
       maxToRenderPerBatch={8}
-      windowSize={7}
+      windowSize={5}
       contentContainerStyle={styles.content}
       ListEmptyComponent={<Text style={[styles.empty, { color: colors.sub }]}>{props.emptyText}</Text>}
       ListHeaderComponent={

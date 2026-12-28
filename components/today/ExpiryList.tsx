@@ -118,7 +118,7 @@ const LotRow = memo(function LotRow({
               Hạn {isoExpiryToDisplay(lot.expiryDate)} · {daysLeftLabel(lot.daysUntilExpiry)}
             </Text>
             {reduced ? (
-              <Text style={styles.badge}>{percent === null ? 'Đã giảm giá' : `Giảm ${percent}%`}</Text>
+              <Text style={styles.badge}>{percent === null ? 'Đã giảm giá' : `Đang giảm ${percent}%`}</Text>
             ) : null}
           </View>
           <Text style={[styles.meta, { color: colors.sub }]} numberOfLines={1}>
@@ -241,7 +241,7 @@ export default function ExpiryList(props: Props) {
       stickySectionHeadersEnabled={false}
       initialNumToRender={6}
       maxToRenderPerBatch={6}
-      windowSize={7}
+      windowSize={5}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     />
