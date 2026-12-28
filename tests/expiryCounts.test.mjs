@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { computeDashboardStats } from '../utils/dashboardStats.ts'
 import { buildExpirySections, collectExpiryItems, countByLocationType } from '../utils/expiryCountUtils.ts'
 import { getCombinedStatus } from '../types/index.ts'
+import { stockedOrAll } from '../utils/statusUtils.ts'
 
 const TODAY = '2026-12-28'
 const locations = [
@@ -67,4 +68,11 @@ test('colors: an empty lot is out of stock only, opted-out products show no expi
   assert.equal(getCombinedStatus(5, '2026-12-29', 3, 1, 7, false, TODAY), 'warning')
   assert.equal(getCombinedStatus(5, '2026-12-01', 3, 1, 7, true, TODAY), 'ok')
   assert.equal(getCombinedStatus(0, '2030-01-01', 3, 1, 7, false, TODAY), 'expired')
+})
+
+test('an emptied lot does not color a product that still has stock', () => {
+  const full = lot('full', '2030-01-01', 20)
+  const empty = lot('empty', TODAY, 0)
+  assert.deepEqual(stockedOrAll([empty, full]).map((l) => l.id), ['full'])
+  assert.deepEqual(stockedOrAll([empty]).map((l) => l.id), ['empty'])
 })

@@ -169,6 +169,7 @@ export function getExpiryCardHeaderColors(
   hasExpiredLot: boolean,
   colors: ThemeColors,
   expiryWarningEnabled: boolean,
+  hasTodayLot = false,
 ): { backgroundColor: string; borderColor: string; dotColor: string } {
   if (!expiryWarningEnabled) {
     return {
@@ -186,9 +187,18 @@ export function getExpiryCardHeaderColors(
   }
   return {
     backgroundColor: colors.card,
-    borderColor: colors.border,
-    dotColor: colors.statusWarning,
+    borderColor: hasTodayLot ? colors.statusToday : colors.border,
+    dotColor: hasTodayLot ? colors.statusToday : colors.statusWarning,
   }
+}
+
+/**
+ * An emptied lot left on record must not color a product that still has stock;
+ * with nothing in stock at all, the empty lots are the (out of stock) status.
+ */
+export function stockedOrAll(entries: InventoryEntry[]): InventoryEntry[] {
+  const stocked = entries.filter((entry) => entry.quantity_boxes > 0)
+  return stocked.length > 0 ? stocked : entries
 }
 
 export function getWorstDisplayColorForEntries(
@@ -202,7 +212,7 @@ export function getWorstDisplayColorForEntries(
 
   let worstRank = 99
   let worstColor = colors.statusOk
-  for (const entry of entries) {
+  for (const entry of stockedOrAll(entries)) {
     const ctx = getDisplayColorContextFromEntry(entry, product)
     const status = getLotCombinedStatus(entry, product)
     const rank = getCombinedStatusRank(status)

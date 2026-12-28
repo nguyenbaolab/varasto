@@ -494,6 +494,7 @@ export default function NotificationsScreen() {
         return {
           ...card,
           lots: filteredLots,
+          earliestExpiry: filteredLots[0]?.expiryDate ?? null,
           hasExpiredLot: filteredLots.some((lot) => lot.status === 'expired'),
         }
       })
@@ -624,7 +625,12 @@ export default function NotificationsScreen() {
           : uniqueDiscounts.length > 1
             ? 'Giảm giá'
             : null
-      const headerColors = getExpiryCardHeaderColors(item.hasExpiredLot, colors, expiryWarningEnabled)
+      const headerColors = getExpiryCardHeaderColors(
+        item.hasExpiredLot,
+        colors,
+        expiryWarningEnabled,
+        item.lots.some((lot) => lot.status === 'today'),
+      )
       const bgColor = headerColors.backgroundColor
       const borderColor = headerColors.borderColor
       const titleDotColor = headerColors.dotColor

@@ -24,6 +24,7 @@ import {
   getDisplayColor,
   getDisplayColorContextFromEntry,
   getLotCombinedStatus,
+  stockedOrAll,
 } from '../utils/statusUtils'
 import { normalizeText } from '../utils/textUtils'
 import { checkConflict } from '../utils/conflictUtils'
@@ -551,7 +552,7 @@ export default function ZoneDetailSheet({
                     <Text style={[styles.emptyText, { color: colors.sub }]}>Không tìm thấy sản phẩm phù hợp</Text>
                   </View>
                 ) : filteredGroupedProducts.map((group) => {
-                  const worstLot = [...group.lots].sort(
+                  const worstLot = [...stockedOrAll(group.lots)].sort(
                     (a, b) =>
                       getCombinedStatusRank(getLotCombinedStatus(a, a.product)) -
                       getCombinedStatusRank(getLotCombinedStatus(b, b.product)),

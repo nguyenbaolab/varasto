@@ -29,7 +29,7 @@ export type LotPickerModalProps = {
   product: Product | null
   lots: InventoryEntry[]
   alreadyAddedIds: Set<string>
-  /** Lots that may be ticked in advance (default: all). */
+  /** Lots preferred for the advance tick; if there are none, any lot may be ticked. */
   isSuggestable?: (entry: InventoryEntry) => boolean
   onClose: () => void
   onConfirm: (selected: LotPickerSelection[]) => Promise<void>
@@ -60,8 +60,9 @@ export default function LotPickerModal({
       ),
     [lots, today],
   )
+  const preferredLots = isSuggestable ? lots.filter(isSuggestable) : lots
   const suggestedId = suggestLotForPicking(
-    isSuggestable ? lots.filter(isSuggestable) : lots,
+    preferredLots.length > 0 ? preferredLots : lots,
     alreadyAddedIds,
     today,
   )?.id
