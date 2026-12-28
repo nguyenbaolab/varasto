@@ -28,6 +28,10 @@ export function fakeDb(tables, { maxRows = 1000, failRequest, onRequest } = {}) 
         state.limit = count
         return builder
       },
+      maybeSingle() {
+        const rows = builder.then((result) => ({ ...result, data: result.data?.[0] ?? null }))
+        return rows
+      },
       then(resolve, reject) {
         return Promise.resolve().then(run).then(resolve, reject)
       },

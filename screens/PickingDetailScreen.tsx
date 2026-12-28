@@ -26,7 +26,10 @@ import {
   PickingListItem,
   PickingListStatus,
   Product,
+  formatExpiryDate,
 } from '../types'
+import { EXPIRY_STATUS_LABELS, getExpiryStatus } from '../utils/lotStatus'
+import { useTodayKey } from '../lib/useTodayKey'
 
 type RouteParams = {
   pickingListId: string
@@ -58,6 +61,7 @@ export default function PickingDetailScreen() {
   const { pickingListId } = (route.params || {}) as RouteParams
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
+  const today = useTodayKey()
   const isReadOnly = useIsReadOnly()
 
   const {
@@ -202,6 +206,29 @@ export default function PickingDetailScreen() {
       setShowLotModal(false)
     }
   }, [selectedProduct])
+
+  const entryById = useMemo(
+    () => new Map(inventoryEntries.map((e) => [e.id, e])),
+    [inventoryEntries],
+  )
+
+  /** Đánh dấu đã lấy; lô quá hạn thì hỏi lại trước. */
+  function handleTogglePicked(item: PickingListItem) {
+    const next = !item.is_picked
+    const expiry = entryById.get(item.inventory_entry_id)?.expiry_date
+    if (!next || getExpiryStatus(expiry, 1, today) !== 'expired') {
+      void togglePickedItem(item.id, next)
+      return
+    }
+    Alert.alert(
+      'Lô đã quá hạn',
+      `Hạn của lô này là ${formatExpiryDate(expiry)}. Vẫn đánh dấu đã lấy?`,
+      [
+        { text: 'Huỷ', style: 'cancel' },
+        { text: 'Vẫn lấy', style: 'destructive', onPress: () => void togglePickedItem(item.id, true) },
+      ],
+    )
+  }
 
   const addedEntryIds = useMemo(() => {
     const set = new Set<string>()
@@ -636,6 +663,8 @@ export default function PickingDetailScreen() {
                   {section.items.map((item) => {
                     const product =
                       item.product ?? products.find((p) => p.id === item.product_id) ?? null
+                    const lotExpiry = entryById.get(item.inventory_entry_id)?.expiry_date
+                    const expiryStatus = getExpiryStatus(lotExpiry, 1, today)
                     const isEditingQty = canEditItems && editingQtyId === item.id
                     const qtyChanged =
                       isEditingQty &&
@@ -664,7 +693,7 @@ export default function PickingDetailScreen() {
                                   backgroundColor: item.is_picked ? colors.accent : colors.bg,
                                 },
                               ]}
-                              onPress={() => void togglePickedItem(item.id, !item.is_picked)}
+                              onPress={() => handleTogglePicked(item)}
                             >
                               {item.is_picked ? (
                                 <Text style={{ color: colors.card, fontSize: 12, fontWeight: '700' }}>
@@ -696,6 +725,25 @@ export default function PickingDetailScreen() {
                                 {product?.name ?? 'Sản phẩm'}
                               </Text>
                             </TouchableOpacity>
+                            {lotExpiry ? (
+                              <Text
+                                style={{
+                                  color:
+                                    expiryStatus === 'expired'
+                                      ? colors.statusExpired
+                                      : expiryStatus === 'today'
+                                        ? colors.statusToday
+                                        : colors.sub,
+                                  fontSize: 12,
+                                  marginTop: 2,
+                                }}
+                              >
+                                Hạn: {formatExpiryDate(lotExpiry)}
+                                {expiryStatus === 'expired' || expiryStatus === 'today'
+                                  ? ` · ${EXPIRY_STATUS_LABELS[expiryStatus]}`
+                                  : ''}
+                              </Text>
+                            ) : null}
                             {isEditingQty ? (
                               <View style={styles.qtyEditRow}>
                                 <TextInput

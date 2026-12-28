@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Modal,
@@ -13,6 +13,14 @@ import { useThemeStore } from '../stores/themeStore'
 import ImageViewerModal from './ImageViewerModal'
 import ProductImage from './ProductImage'
 import { formatExpiryDate, InventoryEntry, Product } from '../types'
+import { EXPIRY_STATUS_LABELS, getExpiryStatus } from '../utils/lotStatus'
+import {
+  allStockOverdue,
+  isOverdueLot,
+  sortLotsForPicking,
+  suggestLotForPicking,
+} from '../utils/pickingOrder'
+import { useTodayKey } from '../lib/useTodayKey'
 
 export type LotPickerSelection = { entry: InventoryEntry; qty: number }
 
@@ -21,6 +29,8 @@ export type LotPickerModalProps = {
   product: Product | null
   lots: InventoryEntry[]
   alreadyAddedIds: Set<string>
+  /** Lots that may be ticked in advance (default: all). */
+  isSuggestable?: (entry: InventoryEntry) => boolean
   onClose: () => void
   onConfirm: (selected: LotPickerSelection[]) => Promise<void>
 }
@@ -30,6 +40,7 @@ export default function LotPickerModal({
   product,
   lots,
   alreadyAddedIds,
+  isSuggestable,
   onClose,
   onConfirm,
 }: LotPickerModalProps) {
@@ -39,12 +50,49 @@ export default function LotPickerModal({
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null)
   const [isConfirming, setIsConfirming] = useState(false)
 
-  // Reset khi mở modal (visible false → true)
+  const today = useTodayKey()
+  const sortedLots = useMemo(
+    () =>
+      sortLotsForPicking(
+        lots,
+        today,
+        (a, b) => (a.zone?.name ?? '').localeCompare(b.zone?.name ?? '', 'vi') || a.tier - b.tier,
+      ),
+    [lots, today],
+  )
+  const suggestedId = suggestLotForPicking(
+    isSuggestable ? lots.filter(isSuggestable) : lots,
+    alreadyAddedIds,
+    today,
+  )?.id
+  const everyLotOverdue = allStockOverdue(lots, today)
+
+  // Tick sẵn lô gợi ý một lần mỗi khi mở; không đè lựa chọn của người dùng sau đó.
+  const openedRef = useRef(false)
   useEffect(() => {
-    if (!visible) return
-    setTickedLotIds(new Set())
-    setLotQtyInputs(Object.fromEntries(lots.map((e) => [e.id, '1'])))
-  }, [visible, lots])
+    if (!visible) {
+      openedRef.current = false
+      return
+    }
+    if (openedRef.current || lots.length === 0) return
+    openedRef.current = true
+    setTickedLotIds(new Set(suggestedId ? [suggestedId] : []))
+    setLotQtyInputs({})
+  }, [visible, lots, suggestedId])
+
+  function confirmOverdue(count: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      Alert.alert(
+        'Lô đã quá hạn',
+        `Bạn đang chọn ${count} lô đã quá hạn. Vẫn thêm vào đơn lấy hàng?`,
+        [
+          { text: 'Huỷ', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Vẫn thêm', style: 'destructive', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      )
+    })
+  }
 
   async function handleConfirm() {
     const selected: LotPickerSelection[] = []
@@ -66,6 +114,8 @@ export default function LotPickerModal({
       selected.push({ entry, qty })
     }
     if (selected.length === 0) return
+    const overdue = selected.filter(({ entry }) => isOverdueLot(entry, today)).length
+    if (overdue > 0 && !(await confirmOverdue(overdue))) return
     setIsConfirming(true)
     try {
       await onConfirm(selected)
@@ -110,11 +160,19 @@ export default function LotPickerModal({
               </TouchableOpacity>
             </View>
 
+            {everyLotOverdue ? (
+              <Text style={{ color: colors.statusExpired, fontSize: 13, marginBottom: 8 }}>
+                Mọi lô còn hàng đều đã quá hạn nên không chọn sẵn lô nào. Nên lấy khỏi kệ; nếu
+                vẫn cần lấy, hãy tự chọn và xác nhận.
+              </Text>
+            ) : null}
+
             <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 400 }}>
               {lots.length === 0 ? (
                 <Text style={{ color: colors.sub, padding: 16 }}>Không có lô nào trong kho.</Text>
               ) : (
-                lots.map((entry) => {
+                sortedLots.map((entry) => {
+                  const expiryStatus = getExpiryStatus(entry.expiry_date, 1, today)
                   const alreadyAdded = alreadyAddedIds.has(entry.id)
                   const ticked = tickedLotIds.has(entry.id)
                   return (
@@ -153,8 +211,26 @@ export default function LotPickerModal({
                           Tồn: {entry.quantity_boxes} thùng
                           {entry.expiry_date
                             ? ` · Hạn: ${formatExpiryDate(entry.expiry_date)}`
-                            : ''}
+                            : ' · Không có hạn'}
                         </Text>
+                        {expiryStatus === 'expired' || expiryStatus === 'today' ? (
+                          <Text
+                            style={{
+                              color:
+                                expiryStatus === 'today' ? colors.statusToday : colors.statusExpired,
+                              fontSize: 12,
+                              fontWeight: '700',
+                              marginTop: 2,
+                            }}
+                          >
+                            {EXPIRY_STATUS_LABELS[expiryStatus]}
+                          </Text>
+                        ) : null}
+                        {entry.id === suggestedId ? (
+                          <Text style={{ color: colors.accent, fontSize: 12, marginTop: 2 }}>
+                            Gợi ý lấy trước
+                          </Text>
+                        ) : null}
                         {alreadyAdded ? (
                           <Text style={{ color: colors.sub, fontSize: 12, marginTop: 2 }}>
                             Đã thêm

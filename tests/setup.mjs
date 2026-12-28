@@ -14,12 +14,15 @@ const MOCKS = {
   'expo-file-system/legacy': 'expo-file-system',
   'expo-image-manipulator': 'expo-image-manipulator',
   'expo-image-picker': 'expo-image-picker',
+  'expo-notifications': 'expo-notifications',
+  'react-native': 'react-native',
 }
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (MOCKS[specifier]) return { url: mockUrl(MOCKS[specifier]), shortCircuit: true }
-    if (/\/lib\/supabase$/.test(specifier)) return { url: mockUrl('supabase'), shortCircuit: true }
+    const sibling = specifier === './supabase' && context.parentURL?.includes('/lib/')
+    if (sibling || /\/lib\/supabase$/.test(specifier)) return { url: mockUrl('supabase'), shortCircuit: true }
     if (specifier.startsWith('.') && !/\.(m?js|tsx?|json)$/.test(specifier)) {
       for (const suffix of ['.ts', '.tsx', '/index.ts']) {
         const url = new URL(specifier + suffix, context.parentURL)

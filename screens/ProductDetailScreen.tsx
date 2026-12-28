@@ -23,11 +23,16 @@ import { useThemeStore } from '../stores/themeStore'
 import { useWarningStore } from '../stores/warningStore'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
-import { getDisplayColor, getDisplayColorContextFromEntry } from '../utils/statusUtils'
+import {
+  getDisplayColor,
+  getDisplayColorContextFromEntry,
+  getLotCombinedStatus,
+} from '../utils/statusUtils'
+import { useTodayKey } from '../lib/useTodayKey'
+import { newerProduct, trackedExpiryStatus } from '../utils/lotStatus'
 import { supabase } from '../lib/supabase'
 import {
   formatExpiryDate,
-  getCombinedStatus,
   InventoryEntry,
   Location,
   Product,
@@ -36,7 +41,8 @@ import {
   AuditLog,
 } from '../types'
 import { checkConflict } from '../utils/conflictUtils'
-import { isoExpiryToDisplay, isValidDisplayDate, parseDisplayDateToIso } from '../utils/dateUtils'
+import { checkExpiryInput, isoExpiryToDisplay } from '../utils/dateUtils'
+import ExpiryDateField from '../components/ExpiryDateField'
 import { pickImage, uploadProductImage, deleteProductImage } from '../utils/imageUtils'
 import { getErrorMessage } from '../utils/errorMessages'
 import {
@@ -52,27 +58,13 @@ type ProductDetailRouteParams = {
   scannedLotBarcodeAt?: number
 }
 
-function isExpiredBeforeToday(expiryDate?: string): boolean {
-  if (!expiryDate) return false
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(expiryDate.trim())
-  if (!match) return false
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  const expiry = new Date(year, month - 1, day)
-  if (Number.isNaN(expiry.getTime())) return false
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  expiry.setHours(0, 0, 0, 0)
-  return expiry.getTime() < today.getTime()
-}
-
 export default function ProductDetailScreen() {
   const navigation = useNavigation<any>()
   const route = useRoute()
   const { productId, scannedLotBarcode, scannedLotId, scannedLotBarcodeAt } = route.params as ProductDetailRouteParams
   const { colors } = useThemeStore()
   const { expiryWarningEnabled, lowStockWarningEnabled } = useWarningStore()
+  const today = useTodayKey()
   const canWrite = useCanWrite()
   const isReadOnly = useIsReadOnly()
   const {
@@ -217,16 +209,10 @@ export default function ProductDetailScreen() {
   const displayedLots = useMemo(() => {
     if (!showIssuesOnly) return lots
     return lots.filter((lot) => {
-      const st = getCombinedStatus(
-        lot.quantity_boxes,
-        lot.expiry_date,
-        product?.low_warning_boxes ?? 3,
-        1,
-        product?.warning_days ?? 30
-      )
+      const st = getLotCombinedStatus(lot, product ?? lot.product, today)
       return st !== 'ok'
     })
-  }, [lots, showIssuesOnly, product])
+  }, [lots, showIssuesOnly, product, today])
 
   const loadData = useCallback(async () => {
     setIsLoading(true)
@@ -543,8 +529,9 @@ export default function ProductDetailScreen() {
       Alert.alert(`Số ${editingLotUnit} không hợp lệ`, `Số ${editingLotUnit} phải là số nguyên lớn hơn hoặc bằng 0.`)
       return
     }
-    if (!isValidDisplayDate(editExpiryDate)) {
-      Alert.alert('Hạn không hợp lệ', 'Hạn sử dụng phải theo định dạng DD/MM/YYYY hoặc MM/YYYY.')
+    const expiry = checkExpiryInput(editExpiryDate)
+    if (expiry.error !== null) {
+      Alert.alert('Hạn không hợp lệ', expiry.error)
       return
     }
 
@@ -614,7 +601,7 @@ export default function ProductDetailScreen() {
 
     const payload = {
       quantity_boxes: quantity,
-      expiry_date: parseDisplayDateToIso(editExpiryDate),
+      expiry_date: expiry.iso,
       notes: editNotes.trim() || undefined,
       barcode: editLotBarcode.trim() || undefined,
       ...(locType === 'market'
@@ -1480,14 +1467,8 @@ export default function ProductDetailScreen() {
           <Text style={{ color: colors.sub }}>Không có lô đỏ/vàng (đang bật lọc Có vấn đề).</Text>
         ) : (
           displayedLots.map((lot) => {
-            const isExpiredLot = isExpiredBeforeToday(lot.expiry_date)
-            const status = getCombinedStatus(
-              lot.quantity_boxes,
-              lot.expiry_date,
-              product?.low_warning_boxes ?? 3,
-              1,
-              product?.warning_days ?? 30
-            )
+            const lotExpiryStatus = trackedExpiryStatus(lot, newerProduct(product, lot.product), today)
+            const status = getLotCombinedStatus(lot, product ?? lot.product, today)
             const dotColor = getDisplayColor(
               status,
               colors,
@@ -1517,14 +1498,11 @@ export default function ProductDetailScreen() {
                     ) : null}
                   </View>
                 )}
-                {isExpiredLot && (
+                {(lotExpiryStatus === 'expired' || lotExpiryStatus === 'today') && (
                   <View style={[styles.depletedRow, { borderBottomColor: colors.border }]}>
-                    <Text style={[styles.depletedLabel, { color: colors.sub }]}>Lô này đã hết hạn</Text>
-                    {canWrite && lot.quantity_boxes === 0 ? (
-                      <TouchableOpacity onPress={() => handleDeleteLot(lot)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Text style={[styles.deleteLotLink, { color: colors.statusCritical }]}>Xóa lô</Text>
-                      </TouchableOpacity>
-                    ) : null}
+                    <Text style={[styles.depletedLabel, { color: colors.sub }]}>
+                      {lotExpiryStatus === 'today' ? 'Lô này hết hạn hôm nay' : 'Lô này đã quá hạn'}
+                    </Text>
                   </View>
                 )}
                 <View style={styles.lotRow}>
@@ -1597,15 +1575,11 @@ export default function ProductDetailScreen() {
                       maxLength={6}
                     />
 
-                    <Text style={[styles.editLabel, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY)</Text>
-                    <TextInput
-                      style={[styles.editInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
+                    <Text style={[styles.editLabel, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)</Text>
+                    <ExpiryDateField
+                      inputStyle={[styles.editInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
                       value={editExpiryDate}
                       onChangeText={setEditExpiryDate}
-                      placeholder="30/12/2026"
-                      placeholderTextColor={colors.sub}
-                      keyboardType="default"
-                      maxLength={10}
                     />
 
                     <Text style={[styles.editLabel, { color: colors.sub }]}>Ghi chú</Text>

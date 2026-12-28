@@ -18,7 +18,17 @@ import { useCanWrite } from '../stores/authStore'
 import FilterModal, { formatFilterSummary, type FilterMode } from '../components/FilterModal'
 import ImageViewerModal from '../components/ImageViewerModal'
 import ProductImage from '../components/ProductImage'
-import { formatExpiryDate, getExpiryStatus, InventoryEntry, Location, Product, Zone } from '../types'
+import { formatExpiryDate, InventoryEntry, Location, Product, Zone } from '../types'
+import {
+  addDaysISO,
+  EXPIRY_STATUS_LABELS,
+  isAlertStatus,
+  newerProduct,
+  todayISO,
+  trackedExpiryStatus,
+  type ExpiryStatus,
+} from '../utils/lotStatus'
+import { useTodayKey } from '../lib/useTodayKey'
 import { supabase } from '../lib/supabase'
 import { normalizeText } from '../utils/textUtils'
 import { formatSplitQtyLabel, qtyUnitForLocationType, locationTypeOfEntry } from '../utils/qtyUnitUtils'
@@ -35,25 +45,14 @@ const PAGE_SIZE = 10
 const TTL_NOTIFICATIONS_SCREEN = 'notificationsScreen'
 const FOCUS_FETCH_TTL_MS = 30_000
 
-function todayISO(): string {
-  const d = new Date()
-  return d.toISOString().slice(0, 10)
-}
-
-function plus30ISO(): string {
-  const d = new Date()
-  d.setDate(d.getDate() + 30)
-  return d.toISOString().slice(0, 10)
-}
-
 type ExpiryLotRow = {
   entryId: string
   quantityBoxes: number
-  expiryDate?: string
+  expiryDate?: string | null
   isPriceReduced: boolean
   /** D2 — % giảm giá từ inventory_entries.discount_percent */
   discount_percent?: number | null
-  status: 'expired' | 'warning' | 'ok'
+  status: ExpiryStatus
   locationType: 'warehouse' | 'market'
 }
 
@@ -81,6 +80,7 @@ type LowStockCard = {
 type NotificationsRouteParams = {
   initialTab?: 'expiry' | 'lowStock'
   showExpiredFilter?: boolean
+  showTodayFilter?: boolean
   showWarningFilter?: boolean
   showOutOfStockFilter?: boolean
   showLowStockFilter?: boolean
@@ -94,6 +94,7 @@ export default function NotificationsScreen() {
   const routeParams = (route.params as NotificationsRouteParams | undefined) ?? {}
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
+  const today = useTodayKey()
   const {
     expiryWarningEnabled,
     lowStockWarningEnabled,
@@ -125,6 +126,7 @@ export default function NotificationsScreen() {
   const [activeTab, setActiveTab] = useState<'expiry' | 'lowStock'>('expiry')
   const [showExpiredFilter, setShowExpiredFilter] = useState(false)
   const [showWarningFilter, setShowWarningFilter] = useState(false)
+  const [showTodayFilter, setShowTodayFilter] = useState(false)
   const [showOutOfStockFilter, setShowOutOfStockFilter] = useState(false)
   const [showLowStockFilter, setShowLowStockFilter] = useState(false)
   const [expandedProducts, setExpandedProducts] = useState<Record<string, boolean>>({})
@@ -134,9 +136,11 @@ export default function NotificationsScreen() {
   const [currentPageLowStock, setCurrentPageLowStock] = useState(0)
   /** C3: date range tab Sắp hết hạn — ISO YYYY-MM-DD */
   const [dateFrom, setDateFrom] = useState<string>(() => todayISO())
-  const [dateTo, setDateTo] = useState<string>(() => plus30ISO())
+  const [dateTo, setDateTo] = useState<string>(() => addDaysISO(todayISO(), 30))
   const [dateFromDraft, setDateFromDraft] = useState(() => isoExpiryToDisplay(todayISO()) || '')
-  const [dateToDraft, setDateToDraft] = useState(() => isoExpiryToDisplay(plus30ISO()) || '')
+  const [dateToDraft, setDateToDraft] = useState(
+    () => isoExpiryToDisplay(addDaysISO(todayISO(), 30)) || '',
+  )
   /** C3 fix: true = hiện mọi lô trong [from,to]; false = chỉ expired/warning + checkbox */
   const [dateRangeActive, setDateRangeActive] = useState(false)
   const [editingDiscountId, setEditingDiscountId] = useState<string | null>(null)
@@ -153,10 +157,21 @@ export default function NotificationsScreen() {
     setDiscountInput('')
   }
 
+  // Sang ngày mới: đưa khoảng ngày mặc định về hôm nay (nếu đang không lọc theo khoảng).
+  useEffect(() => {
+    if (dateRangeActive) return
+    const to = addDaysISO(today, 30)
+    setDateFrom(today)
+    setDateTo(to)
+    setDateFromDraft(isoExpiryToDisplay(today))
+    setDateToDraft(isoExpiryToDisplay(to))
+  }, [today])
+
   useEffect(() => {
     if (routeParams.initialTab) setActiveTab(routeParams.initialTab)
     if (routeParams.showExpiredFilter === true) setShowExpiredFilter(true)
     if (routeParams.showWarningFilter === true) setShowWarningFilter(true)
+    if (routeParams.showTodayFilter === true) setShowTodayFilter(true)
     if (routeParams.showOutOfStockFilter === true) setShowOutOfStockFilter(true)
     if (routeParams.showLowStockFilter === true) setShowLowStockFilter(true)
     if (routeParams.filterLocationId !== undefined) setFilterLocationId(routeParams.filterLocationId)
@@ -165,6 +180,7 @@ export default function NotificationsScreen() {
     routeParams.initialTab,
     routeParams.showExpiredFilter,
     routeParams.showWarningFilter,
+    routeParams.showTodayFilter,
     routeParams.showOutOfStockFilter,
     routeParams.showLowStockFilter,
     routeParams.filterLocationId,
@@ -281,6 +297,7 @@ export default function NotificationsScreen() {
     filterZoneId,
     showExpiredFilter,
     showWarningFilter,
+    showTodayFilter,
     showOutOfStockFilter,
     showLowStockFilter,
     activeTab,
@@ -350,112 +367,63 @@ export default function NotificationsScreen() {
 
   const expiryCards = useMemo(() => {
     if (!expiryWarningEnabled) return []
+    const productById = new Map(products.map((p) => [p.id, p]))
     const cards: ExpiryCard[] = []
     for (const [productId, entries] of productIdToEntries.entries()) {
-      if (entries.length === 0) continue
-      const product: Product | undefined = products.find((p) => p.id === productId) ?? entries[0]?.product
-      if (!product || product.is_archived) continue
-      if (product.ignore_expiry_warning) continue
+      const product = newerProduct<Product>(productById.get(productId), entries[0]?.product)
+      if (!product) continue
 
-      let totalBoxes = 0
       let warehouseBoxes = 0
       let marketBoxes = 0
-      let hasExpired = false
       const lots: ExpiryLotRow[] = []
 
-      if (dateRangeActive) {
-        // Mọi lô có expiry_date ∈ [from, to] (kể cả ok)
-        for (const entry of entries) {
-          if (!entry.expiry_date) continue
-          if (entry.expiry_date < dateFrom || entry.expiry_date > dateTo) continue
-          const status = getExpiryStatus(entry.expiry_date, product.warning_days ?? 30)
-          const locType = locationTypeOfEntry(entry, locationById)
-          totalBoxes += entry.quantity_boxes
+      for (const entry of entries) {
+        const status = trackedExpiryStatus(entry, product, today)
+        if (status === null) continue
+        const locType = locationTypeOfEntry(entry, locationById)
+        // Mặc định: chỉ quá hạn / hôm nay / sắp hết; khoảng ngày: mọi lô trong [from, to].
+        const listed = dateRangeActive
+          ? !!entry.expiry_date && entry.expiry_date >= dateFrom && entry.expiry_date <= dateTo
+          : isAlertStatus(status)
+        // Header «Còn»: mọi lô trong scope; ở chế độ khoảng ngày chỉ các lô được liệt kê.
+        if (!dateRangeActive || listed) {
           if (locType === 'warehouse') warehouseBoxes += entry.quantity_boxes
           else marketBoxes += entry.quantity_boxes
-          if (status === 'expired') hasExpired = true
-          lots.push({
-            entryId: entry.id,
-            quantityBoxes: entry.quantity_boxes,
-            expiryDate: entry.expiry_date,
-            isPriceReduced: entry.is_price_reduced === true,
-            discount_percent:
-              entry.discount_percent == null ? null : Number(entry.discount_percent),
-            status,
-            locationType: locType,
-          })
         }
-        if (lots.length === 0) continue
-      } else {
-        // Mặc định: chỉ expired + warning; header «Còn» = tổng mọi lô trong scope
-        let hasWarning = false
-        for (const entry of entries) {
-          const locType = locationTypeOfEntry(entry, locationById)
-          totalBoxes += entry.quantity_boxes
-          if (locType === 'warehouse') warehouseBoxes += entry.quantity_boxes
-          else marketBoxes += entry.quantity_boxes
-          const status = getExpiryStatus(entry.expiry_date, product.warning_days ?? 30)
-          if (status === 'expired') {
-            hasExpired = true
-            lots.push({
-              entryId: entry.id,
-              quantityBoxes: entry.quantity_boxes,
-              expiryDate: entry.expiry_date,
-              isPriceReduced: entry.is_price_reduced === true,
-              discount_percent:
-                entry.discount_percent == null ? null : Number(entry.discount_percent),
-              status: 'expired',
-              locationType: locType,
-            })
-          }
-          if (status === 'warning') {
-            hasWarning = true
-            lots.push({
-              entryId: entry.id,
-              quantityBoxes: entry.quantity_boxes,
-              expiryDate: entry.expiry_date,
-              isPriceReduced: entry.is_price_reduced === true,
-              discount_percent:
-                entry.discount_percent == null ? null : Number(entry.discount_percent),
-              status: 'warning',
-              locationType: locType,
-            })
-          }
-        }
-        if (!hasExpired && !hasWarning) continue
+        if (!listed) continue
+        lots.push({
+          entryId: entry.id,
+          quantityBoxes: entry.quantity_boxes,
+          expiryDate: entry.expiry_date,
+          isPriceReduced: entry.is_price_reduced === true,
+          discount_percent:
+            entry.discount_percent == null ? null : Number(entry.discount_percent),
+          status,
+          locationType: locType,
+        })
       }
+      if (lots.length === 0) continue
 
-      lots.sort((a, b) => {
-        const da = a.expiryDate ? new Date(a.expiryDate).getTime() : Infinity
-        const db = b.expiryDate ? new Date(b.expiryDate).getTime() : Infinity
-        return da - db
-      })
-
-      const earliestExpiry = lots.reduce<string | null>((min, lot) => {
-        if (!lot.expiryDate) return min
-        if (!min) return lot.expiryDate
-        return lot.expiryDate < min ? lot.expiryDate : min
-      }, null)
+      lots.sort((a, b) => (a.expiryDate ?? '').localeCompare(b.expiryDate ?? ''))
 
       cards.push({
         productId,
         productName: product.name,
-        totalBoxes,
+        totalBoxes: warehouseBoxes + marketBoxes,
         warehouseBoxes,
         marketBoxes,
         lots,
-        hasExpiredLot: hasExpired,
-        earliestExpiry,
+        hasExpiredLot: lots.some((lot) => lot.status === 'expired'),
+        earliestExpiry: lots[0].expiryDate ?? null,
         image_url: product.image_url ?? null,
       })
     }
-    return cards.sort((a, b) => {
-      const da = a.earliestExpiry ? new Date(a.earliestExpiry).getTime() : Infinity
-      const db = b.earliestExpiry ? new Date(b.earliestExpiry).getTime() : Infinity
-      if (da !== db) return da - db
-      return a.productName.localeCompare(b.productName)
-    })
-  }, [productIdToEntries, products, dateRangeActive, dateFrom, dateTo, expiryWarningEnabled, locationById])
+    return cards.sort(
+      (a, b) =>
+        (a.earliestExpiry ?? '').localeCompare(b.earliestExpiry ?? '') ||
+        a.productName.localeCompare(b.productName),
+    )
+  }, [productIdToEntries, products, dateRangeActive, dateFrom, dateTo, expiryWarningEnabled, locationById, today])
 
   const lowStockCards = useMemo(() => {
     if (!lowStockWarningEnabled) return []
@@ -499,30 +467,30 @@ export default function NotificationsScreen() {
     )
   }, [expiryCards, normalizedSearch])
 
-  const countExpired = useMemo(
-    () => expiryCardsSearched.filter((card) => card.lots.some((lot) => lot.status === 'expired')).length,
-    [expiryCardsSearched]
-  )
-
-  const countWarning = useMemo(
-    () => expiryCardsSearched.filter((card) => card.lots.some((lot) => lot.status === 'warning')).length,
-    [expiryCardsSearched]
-  )
+  // Đếm theo lô, giống Dashboard và thông báo trên máy.
+  const lotCounts = useMemo(() => {
+    const counts = { expired: 0, today: 0, soon: 0 }
+    for (const card of expiryCardsSearched) {
+      for (const lot of card.lots) {
+        if (isAlertStatus(lot.status)) counts[lot.status] += 1
+      }
+    }
+    return counts
+  }, [expiryCardsSearched])
 
   const expiryCardsFiltered = useMemo(() => {
     // Date range active: đã lọc trong expiryCards — bỏ qua checkbox
     if (dateRangeActive) {
       return expiryCardsSearched
     }
+    const wanted: ExpiryStatus[] = []
+    if (showExpiredFilter) wanted.push('expired')
+    if (showTodayFilter) wanted.push('today')
+    if (showWarningFilter) wanted.push('soon')
+    if (wanted.length === 0) return expiryCardsSearched
     return expiryCardsSearched
       .map((card) => {
-        const filteredLots = card.lots.filter((lot) => {
-          if (!showExpiredFilter && !showWarningFilter) return true
-          if (showExpiredFilter && showWarningFilter) return true
-          if (showExpiredFilter) return lot.status === 'expired'
-          if (showWarningFilter) return lot.status === 'warning'
-          return true
-        })
+        const filteredLots = card.lots.filter((lot) => wanted.includes(lot.status))
         return {
           ...card,
           lots: filteredLots,
@@ -530,7 +498,7 @@ export default function NotificationsScreen() {
         }
       })
       .filter((card) => card.lots.length > 0)
-  }, [expiryCardsSearched, showExpiredFilter, showWarningFilter, dateRangeActive])
+  }, [expiryCardsSearched, showExpiredFilter, showTodayFilter, showWarningFilter, dateRangeActive])
 
   const lowStockCardsSearched = useMemo(() => {
     if (!normalizedSearch) return lowStockCards
@@ -753,6 +721,7 @@ export default function NotificationsScreen() {
                         <Text style={[styles.lotText, { color: colors.text }]}>
                           {lot.quantityBoxes} {qtyUnitForLocationType(lot.locationType)} · Hạn:{' '}
                           {formatExpiryDate(lot.expiryDate)}
+                          {isAlertStatus(lot.status) ? ` · ${EXPIRY_STATUS_LABELS[lot.status]}` : ''}
                         </Text>
                         {lot.isPriceReduced && canWrite ? (
                           editingDiscountId === lot.entryId ? (
@@ -853,6 +822,7 @@ export default function NotificationsScreen() {
       expandedProducts,
       expiryWarningEnabled,
       navigation,
+      today,
       togglePriceReduced,
       toggleExpanded,
       updateInventoryEntry,
@@ -1051,7 +1021,20 @@ export default function NotificationsScreen() {
               {showExpiredFilter && <Text style={[styles.tickText, { color: colors.card }]}>✓</Text>}
             </View>
             <Text style={[styles.filterText, { color: colors.text }]}>
-              Hết hạn{expiryWarningEnabled ? ` (${countExpired})` : ''}
+              Quá hạn{expiryWarningEnabled ? ` (${lotCounts.expired})` : ''}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.filterItem}
+            onPress={() => setShowTodayFilter((v) => !v)}
+            activeOpacity={0.8}
+            disabled={dateRangeActive}
+          >
+            <View style={[styles.tickBox, { borderColor: colors.border, backgroundColor: showTodayFilter ? colors.accent : colors.bg }]}>
+              {showTodayFilter && <Text style={[styles.tickText, { color: colors.card }]}>✓</Text>}
+            </View>
+            <Text style={[styles.filterText, { color: colors.text }]}>
+              Hôm nay{expiryWarningEnabled ? ` (${lotCounts.today})` : ''}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -1064,7 +1047,7 @@ export default function NotificationsScreen() {
               {showWarningFilter && <Text style={[styles.tickText, { color: colors.card }]}>✓</Text>}
             </View>
             <Text style={[styles.filterText, { color: colors.text }]}>
-              Sắp hết hạn{expiryWarningEnabled ? ` (${countWarning})` : ''}
+              Sắp hết hạn{expiryWarningEnabled ? ` (${lotCounts.soon})` : ''}
             </Text>
           </TouchableOpacity>
         </View>

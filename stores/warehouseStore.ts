@@ -87,6 +87,19 @@ function fetchLots(select: string, filter?: (query: any) => any) {
   })
 }
 
+/** `expiryEntries` after one lot changed; a lot that just got a date joins the list. */
+function patchExpiryEntries(
+  state: { inventoryEntries: InventoryEntry[]; expiryEntries: InventoryEntry[] },
+  id: string,
+  data: Partial<InventoryEntry>,
+): InventoryEntry[] {
+  if (state.expiryEntries.some((entry) => entry.id === id)) {
+    return state.expiryEntries.map((entry) => (entry.id === id ? { ...entry, ...data } : entry))
+  }
+  const loaded = data.expiry_date && state.inventoryEntries.find((entry) => entry.id === id)
+  return loaded ? [...state.expiryEntries, { ...loaded, ...data }] : state.expiryEntries
+}
+
 /** Cùng thứ tự với trước: theo tên, trùng tên thì theo id cho ổn định. */
 function byName(a: Product, b: Product): number {
   return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
@@ -1309,6 +1322,9 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     if (created) {
       set((s) => ({
         inventoryEntries: [...s.inventoryEntries.filter((entry) => entry.id !== created.id), created],
+        expiryEntries: created.expiry_date
+          ? [...s.expiryEntries.filter((entry) => entry.id !== created.id), created]
+          : s.expiryEntries,
       }))
     }
   },
@@ -1319,9 +1335,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       inventoryEntries: s.inventoryEntries.map((entry) => (
         entry.id === id ? { ...entry, ...data } : entry
       )),
-      expiryEntries: s.expiryEntries.map((entry) => (
-        entry.id === id ? { ...entry, ...data } : entry
-      )),
+      expiryEntries: patchExpiryEntries(s, id, data),
     }))
   },
 
@@ -1348,6 +1362,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     await supabase.from('inventory_entries').delete().eq('id', id)
     set((s) => ({
       inventoryEntries: s.inventoryEntries.filter((entry) => entry.id !== id),
+      expiryEntries: s.expiryEntries.filter((entry) => entry.id !== id),
     }))
   },
 
@@ -2002,6 +2017,17 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         }
       }),
     )
+
+    // Số đếm hạn bỏ lô vừa hết ngay, không chờ tải lại.
+    const newQtyById = new Map(
+      results.filter((r) => !r.error).map((r) => [r.plan.entryId, r.plan.newQty]),
+    )
+    set((s) => ({
+      expiryEntries: s.expiryEntries.map((entry) => {
+        const quantity_boxes = newQtyById.get(entry.id)
+        return quantity_boxes === undefined ? entry : { ...entry, quantity_boxes }
+      }),
+    }))
 
     let deducted = 0
     for (const { plan, error } of results) {

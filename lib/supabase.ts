@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { watchExpiryWrites } from '../utils/dataWrites'
 
 /** Đọc env Expo — trả về `configured: false` nếu thiếu/sai (APK build không embed .env). */
 export function readSupabaseEnv(): {
@@ -36,4 +37,6 @@ export const supabase: SupabaseClient = createClient(CLIENT_URL, CLIENT_KEY, {
     autoRefreshToken: env.configured,
     detectSessionInUrl: false,
   },
+  // Saves that touch lots or products reschedule the expiry reminders.
+  global: { fetch: watchExpiryWrites((input, init) => fetch(input, init)) },
 })

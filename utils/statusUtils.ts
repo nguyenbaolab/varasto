@@ -3,21 +3,23 @@ import {
   CombinedStatus,
   getCombinedStatus,
   getCombinedStatusRank,
-  getExpiryStatus,
   InventoryEntry,
   Product,
 } from '../types'
+import { getExpiryStatus, newerProduct, todayISO, type ExpiryStatus } from './lotStatus'
 
 export type DisplayColorContext = {
   quantity_boxes: number
-  expiry_date?: string
+  expiry_date?: string | null
   low_warning_boxes?: number
   low_critical_boxes?: number
   warning_days?: number
+  ignore_expiry_warning?: boolean
 }
 
 function getRawCombinedColor(status: CombinedStatus, colors: ThemeColors): string {
   if (status === 'expired') return colors.statusExpired
+  if (status === 'today') return colors.statusToday
   if (status === 'critical') return colors.statusCritical
   if (status === 'warning') return colors.statusWarning
   return colors.statusOk
@@ -37,8 +39,8 @@ export function getDisplayColor(
 
   if (!context) {
     if (status === 'ok') return colors.statusOk
-    if (status === 'expired') {
-      return expiryWarningEnabled ? colors.statusExpired : colors.sub
+    if (status === 'expired' || status === 'today') {
+      return expiryWarningEnabled ? getRawCombinedColor(status, colors) : colors.sub
     }
     if (status === 'critical' || status === 'warning') {
       return lowStockWarningEnabled ? getRawCombinedColor(status, colors) : colors.sub
@@ -50,7 +52,11 @@ export function getDisplayColor(
   const lowWarn = context.low_warning_boxes ?? 3
   const lowCrit = context.low_critical_boxes ?? 1
   const qty = context.quantity_boxes
-  const expirySt = getExpiryStatus(context.expiry_date, warningDays)
+  // An empty lot has nothing left to expire.
+  const expirySt =
+    qty <= 0 || context.ignore_expiry_warning
+      ? 'none'
+      : getExpiryStatus(context.expiry_date, warningDays)
 
   type Issue = { rank: number; color: string; kind: 'expiry' | 'stock' }
   const issues: Issue[] = []
@@ -58,7 +64,10 @@ export function getDisplayColor(
   if (expirySt === 'expired') {
     issues.push({ rank: 1, color: colors.statusExpired, kind: 'expiry' })
   }
-  if (expirySt === 'warning') {
+  if (expirySt === 'today') {
+    issues.push({ rank: 1.5, color: colors.statusToday, kind: 'expiry' })
+  }
+  if (expirySt === 'soon') {
     issues.push({ rank: 3, color: colors.statusWarning, kind: 'expiry' })
   }
   if (qty <= 0) {
@@ -81,13 +90,33 @@ export function getDisplayColorContextFromEntry(
   entry: InventoryEntry,
   product?: Product,
 ): DisplayColorContext {
+  const current = newerProduct(product, entry.product)
   return {
     quantity_boxes: entry.quantity_boxes,
     expiry_date: entry.expiry_date,
-    low_warning_boxes: product?.low_warning_boxes ?? entry.product?.low_warning_boxes ?? 3,
-    low_critical_boxes: product?.low_critical_boxes ?? entry.product?.low_critical_boxes ?? 1,
-    warning_days: product?.warning_days ?? entry.product?.warning_days ?? 30,
+    low_warning_boxes: current?.low_warning_boxes ?? 3,
+    low_critical_boxes: current?.low_critical_boxes ?? 1,
+    warning_days: current?.warning_days ?? 30,
+    ignore_expiry_warning: current?.ignore_expiry_warning === true,
   }
+}
+
+/** The status of one lot with its product's thresholds and opt-out. */
+export function getLotCombinedStatus(
+  entry: InventoryEntry,
+  product?: Product,
+  today: string = todayISO(),
+): CombinedStatus {
+  const ctx = getDisplayColorContextFromEntry(entry, product)
+  return getCombinedStatus(
+    ctx.quantity_boxes,
+    ctx.expiry_date,
+    ctx.low_warning_boxes,
+    ctx.low_critical_boxes,
+    ctx.warning_days,
+    ctx.ignore_expiry_warning,
+    today,
+  )
 }
 
 export function getDisplayColorForEntry(
@@ -98,23 +127,17 @@ export function getDisplayColorForEntry(
   lowStockWarningEnabled: boolean,
 ): string {
   const ctx = getDisplayColorContextFromEntry(entry, product)
-  const status = getCombinedStatus(
-    ctx.quantity_boxes,
-    ctx.expiry_date,
-    ctx.low_warning_boxes,
-    ctx.low_critical_boxes,
-    ctx.warning_days,
-  )
+  const status = getLotCombinedStatus(entry, product)
   return getDisplayColor(status, colors, expiryWarningEnabled, lowStockWarningEnabled, ctx)
 }
 
 /** Nền/viền lô theo hạn (tab Thông báo — Sắp hết hạn). */
 export function getExpiryLotSurfaceColors(
-  expiryLotStatus: 'expired' | 'warning' | 'ok',
+  expiryLotStatus: ExpiryStatus,
   colors: ThemeColors,
   expiryWarningEnabled: boolean,
 ): { backgroundColor: string; borderColor: string; dotColor: string } {
-  if (!expiryWarningEnabled || expiryLotStatus === 'ok') {
+  if (!expiryWarningEnabled || expiryLotStatus === 'ok' || expiryLotStatus === 'none') {
     return {
       backgroundColor: colors.bg,
       borderColor: colors.border,
@@ -126,6 +149,13 @@ export function getExpiryLotSurfaceColors(
       backgroundColor: colors.badgeExpiredBg,
       borderColor: colors.statusExpired,
       dotColor: colors.statusExpired,
+    }
+  }
+  if (expiryLotStatus === 'today') {
+    return {
+      backgroundColor: colors.badgeCriticalBg,
+      borderColor: colors.statusToday,
+      dotColor: colors.statusToday,
     }
   }
   return {
@@ -174,13 +204,7 @@ export function getWorstDisplayColorForEntries(
   let worstColor = colors.statusOk
   for (const entry of entries) {
     const ctx = getDisplayColorContextFromEntry(entry, product)
-    const status = getCombinedStatus(
-      ctx.quantity_boxes,
-      ctx.expiry_date,
-      ctx.low_warning_boxes,
-      ctx.low_critical_boxes,
-      ctx.warning_days,
-    )
+    const status = getLotCombinedStatus(entry, product)
     const rank = getCombinedStatusRank(status)
     if (rank < worstRank) {
       worstRank = rank

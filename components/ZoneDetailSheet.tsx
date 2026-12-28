@@ -19,11 +19,16 @@ import { useWarehouseStore } from '../stores/warehouseStore'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
 import { useThemeStore } from '../stores/themeStore'
 import { useWarningStore } from '../stores/warningStore'
-import { formatExpiryDate, getCombinedStatus, getCombinedStatusRank, InventoryEntry, Zone } from '../types'
-import { getDisplayColor, getDisplayColorContextFromEntry } from '../utils/statusUtils'
+import { formatExpiryDate, getCombinedStatusRank, InventoryEntry, Zone } from '../types'
+import {
+  getDisplayColor,
+  getDisplayColorContextFromEntry,
+  getLotCombinedStatus,
+} from '../utils/statusUtils'
 import { normalizeText } from '../utils/textUtils'
 import { checkConflict } from '../utils/conflictUtils'
-import { isoExpiryToDisplay, isValidDisplayDate, parseDisplayDateToIso } from '../utils/dateUtils'
+import { checkExpiryInput, isoExpiryToDisplay } from '../utils/dateUtils'
+import ExpiryDateField from './ExpiryDateField'
 
 type ZoneDetailSheetProps = {
   visible: boolean
@@ -238,8 +243,9 @@ export default function ZoneDetailSheet({
       Alert.alert(`Số ${qtyUnit} không hợp lệ`, `Số ${qtyUnit} phải là số nguyên lớn hơn hoặc bằng 0.`)
       return
     }
-    if (!isValidDisplayDate(editExpiryDate)) {
-      Alert.alert('Hạn không hợp lệ', 'Hạn sử dụng phải theo định dạng DD/MM/YYYY hoặc MM/YYYY.')
+    const expiry = checkExpiryInput(editExpiryDate)
+    if (expiry.error !== null) {
+      Alert.alert('Hạn không hợp lệ', expiry.error)
       return
     }
 
@@ -255,7 +261,7 @@ export default function ZoneDetailSheet({
 
     const payload = {
       quantity_boxes: quantity,
-      expiry_date: parseDisplayDateToIso(editExpiryDate),
+      expiry_date: expiry.iso,
       notes: editNotes.trim() || undefined,
       barcode: editLotBarcode.trim() || undefined,
       ...(appMode === 'market'
@@ -545,30 +551,12 @@ export default function ZoneDetailSheet({
                     <Text style={[styles.emptyText, { color: colors.sub }]}>Không tìm thấy sản phẩm phù hợp</Text>
                   </View>
                 ) : filteredGroupedProducts.map((group) => {
-                  const worstLot = [...group.lots].sort((a, b) => {
-                    const statusA = getCombinedStatus(
-                      a.quantity_boxes,
-                      a.expiry_date,
-                      a.product?.low_warning_boxes ?? 3,
-                      a.product?.low_critical_boxes ?? 1,
-                      a.product?.warning_days ?? 30
-                    )
-                    const statusB = getCombinedStatus(
-                      b.quantity_boxes,
-                      b.expiry_date,
-                      b.product?.low_warning_boxes ?? 3,
-                      b.product?.low_critical_boxes ?? 1,
-                      b.product?.warning_days ?? 30
-                    )
-                    return getCombinedStatusRank(statusA) - getCombinedStatusRank(statusB)
-                  })[0]
-                  const worstStatus = getCombinedStatus(
-                    worstLot?.quantity_boxes ?? 0,
-                    worstLot?.expiry_date,
-                    worstLot?.product?.low_warning_boxes ?? 3,
-                    worstLot?.product?.low_critical_boxes ?? 1,
-                    worstLot?.product?.warning_days ?? 30
-                  )
+                  const worstLot = [...group.lots].sort(
+                    (a, b) =>
+                      getCombinedStatusRank(getLotCombinedStatus(a, a.product)) -
+                      getCombinedStatusRank(getLotCombinedStatus(b, b.product)),
+                  )[0]
+                  const worstStatus = worstLot ? getLotCombinedStatus(worstLot, worstLot.product) : 'ok'
                   const worstColor = getDisplayColor(
                     worstStatus,
                     colors,
@@ -641,13 +629,7 @@ export default function ZoneDetailSheet({
                       {/* Danh sách từng lô của sản phẩm, luôn expanded */}
                       <View style={styles.lotList}>
                         {group.lots.map((lot) => {
-                          const lotStatus = getCombinedStatus(
-                            lot.quantity_boxes,
-                            lot.expiry_date,
-                            lot.product?.low_warning_boxes ?? 3,
-                            lot.product?.low_critical_boxes ?? 1,
-                            lot.product?.warning_days ?? 30
-                          )
+                          const lotStatus = getLotCombinedStatus(lot, lot.product)
                           const lotColor = getDisplayColor(
                             lotStatus,
                             colors,
@@ -719,15 +701,11 @@ export default function ZoneDetailSheet({
                                     maxLength={6}
                                   />
 
-                                  <Text style={[styles.editLabel, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY)</Text>
-                                  <TextInput
-                                    style={[styles.editInput, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
+                                  <Text style={[styles.editLabel, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)</Text>
+                                  <ExpiryDateField
+                                    inputStyle={[styles.editInput, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                                     value={editExpiryDate}
                                     onChangeText={setEditExpiryDate}
-                                    placeholder="30/12/2026"
-                                    placeholderTextColor={colors.sub}
-                                    keyboardType="default"
-                                    maxLength={10}
                                   />
 
                                   <Text style={[styles.editLabel, { color: colors.sub }]}>Ghi chú</Text>

@@ -1,15 +1,12 @@
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { supabase } from './supabase'
 import { useWarehouseStore } from '../stores/warehouseStore'
-import {
-  buildScheduleExpiryCounts,
-  formatWhMarketLabel,
-  type DailyExpiryCounts,
-  type ExpiryModeCounts,
-  type ScheduleExpiryCounts,
-} from '../utils/expiryCountUtils'
-import type { InventoryEntry, Location, Product, Zone } from '../types'
+import { collectExpiryItems, type ExpiringEntryItem } from '../utils/expiryCountUtils'
+import { planExpiryReminders } from '../utils/expiryReminders'
+import { onExpiryDataWrite } from '../utils/dataWrites'
+import { todayISO } from '../utils/lotStatus'
+import type { Location, Zone } from '../types'
 
 export type AppSettings = {
   id: string
@@ -18,16 +15,18 @@ export type AppSettings = {
   updated_at?: string
 }
 
-export type { DailyExpiryCounts, ExpiryModeCounts, ScheduleExpiryCounts }
-
 const CHANNEL_ID = 'expiry-alerts'
+/** Saves usually come in bursts (a picking list, several lots); reschedule once after. */
+const WRITE_DEBOUNCE_MS = 5_000
+/** Coming back to the app after this long picks up what other phones changed. */
+const STALE_AFTER_MS = 10 * 60_000
 
-const DAY_LABELS: { key: keyof DailyExpiryCounts; prefix: string }[] = [
-  { key: 'day0', prefix: 'Hôm nay' },
-  { key: 'day1', prefix: '1 ngày tới' },
-  { key: 'day2', prefix: '2 ngày tới' },
-  { key: 'day3', prefix: '3 ngày tới' },
-]
+/** Bumped by every cancel, so a run that started before it schedules nothing more. */
+let generation = 0
+let running: Promise<void> | null = null
+let runAgain = false
+let lastScheduledAt = 0
+let lastScheduledDay = ''
 
 /** Handler khi nhận notification lúc app foreground */
 export function setupNotificationHandler(): void {
@@ -60,7 +59,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
   }
 }
 
-export async function cancelAllNotifications(): Promise<void> {
+async function cancelScheduled(): Promise<void> {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync()
   } catch (e) {
@@ -68,132 +67,72 @@ export async function cancelAllNotifications(): Promise<void> {
   }
 }
 
+/** For signing out: removes the reminders and stops any run still in progress. */
+export async function cancelAllNotifications(): Promise<void> {
+  generation++
+  lastScheduledAt = 0
+  await cancelScheduled()
+}
+
 function parseNotificationTime(time: string): { hour: number; minute: number } {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(time.trim())
+  const m = /^(\d{1,2}):(\d{2})/.exec(time.trim())
   if (!m) return { hour: 11, minute: 0 }
   const hour = Math.min(23, Math.max(0, parseInt(m[1], 10)))
   const minute = Math.min(59, Math.max(0, parseInt(m[2], 10)))
   return { hour, minute }
 }
 
-/** Daily: 4 mốc exact-day, join "\n"; null nếu cả 4 = 0 */
-function buildDailyBody(daily: DailyExpiryCounts): string | null {
-  const lines: string[] = []
-  for (const { key, prefix } of DAY_LABELS) {
-    const part = formatWhMarketLabel(daily[key].warehouse, daily[key].market)
-    if (part) lines.push(`${prefix}: ${part}`)
-  }
-  return lines.length > 0 ? lines.join('\n') : null
-}
-
-function buildWeeklyBody(weekly: ExpiryModeCounts): string | null {
-  const part = formatWhMarketLabel(weekly.warehouse, weekly.market)
-  if (!part) return null
-  return `Tuần này: ${part} hết hạn trong 7 ngày`
-}
-
-function buildMonthlyBody(monthly: ExpiryModeCounts): string | null {
-  const part = formatWhMarketLabel(monthly.warehouse, monthly.market)
-  if (!part) return null
-  return `Tháng này: ${part} hết hạn`
-}
-
-/**
- * Xóa schedule cũ rồi đặt lại daily / weekly / monthly — 3 identifier riêng,
- * schedule độc lập (OS hiện 3 dòng khi trùng ngày, vd. Thứ Hai ngày 1).
- */
-export async function scheduleAllNotifications(
+/** Replaces the whole schedule: one dated notification per day that has something to say. */
+export async function scheduleExpiryReminders(
   settings: AppSettings,
-  counts: ScheduleExpiryCounts,
+  items: ExpiringEntryItem[],
+  now: Date = new Date(),
 ): Promise<void> {
-  await cancelAllNotifications()
-
+  const startedAt = generation
+  await cancelScheduled()
   if (!settings.notification_enabled) return
 
   const { hour, minute } = parseNotificationTime(settings.notification_time)
-
-  const dailyBody = buildDailyBody(counts.daily)
-  if (dailyBody) {
+  for (const reminder of planExpiryReminders(items, { now, hour, minute })) {
+    if (startedAt !== generation) return
     await Notifications.scheduleNotificationAsync({
-      identifier: 'daily-expiry',
-      content: {
-        title: "Varasto — Hết hạn",
-        body: dailyBody,
-        sound: true,
-      },
+      identifier: reminder.id,
+      content: { title: reminder.title, body: reminder.body, sound: true },
       trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour,
-        minute,
-        channelId: CHANNEL_ID,
-      },
-    })
-  }
-
-  const weeklyBody = buildWeeklyBody(counts.weekly)
-  if (weeklyBody) {
-    await Notifications.scheduleNotificationAsync({
-      identifier: 'weekly-expiry',
-      content: {
-        title: "Varasto — Hết hạn tuần",
-        body: weeklyBody,
-        sound: true,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-        weekday: 2, // Monday
-        hour,
-        minute,
-        channelId: CHANNEL_ID,
-      },
-    })
-  }
-
-  const monthlyBody = buildMonthlyBody(counts.monthly)
-  if (monthlyBody) {
-    await Notifications.scheduleNotificationAsync({
-      identifier: 'monthly-expiry',
-      content: {
-        title: "Varasto — Hết hạn tháng",
-        body: monthlyBody,
-        sound: true,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.MONTHLY,
-        day: 1,
-        hour,
-        minute,
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: reminder.date,
         channelId: CHANNEL_ID,
       },
     })
   }
 }
 
-/** Fetch settings + data → 4 exact-day + 2 range → schedule (sau login / admin đổi) */
-export async function bootstrapExpiryNotifications(): Promise<void> {
-  try {
-    setupNotificationHandler()
-    const granted = await requestNotificationPermission()
-    if (!granted) return
+async function signedIn(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession()
+  return data.session != null
+}
 
-    const { data: settingsRow, error: settingsErr } = await supabase
-      .from('app_settings')
-      .select('id, notification_enabled, notification_time, updated_at')
-      .limit(1)
-      .maybeSingle()
+async function loadAndSchedule(): Promise<void> {
+  const startedAt = generation
+  setupNotificationHandler()
+  const granted = await requestNotificationPermission()
+  if (!granted) return
 
-    if (settingsErr) {
-      if (__DEV__) console.error('[notifications] fetch app_settings:', settingsErr)
-      return
-    }
-    if (!settingsRow) return
+  const { data: settingsRow, error: settingsErr } = await supabase
+    .from('app_settings')
+    .select('id, notification_enabled, notification_time, updated_at')
+    .limit(1)
+    .maybeSingle()
 
-    const settings = settingsRow as AppSettings
-    if (!settings.notification_enabled) {
-      await cancelAllNotifications()
-      return
-    }
+  if (settingsErr) {
+    if (__DEV__) console.error('[notifications] fetch app_settings:', settingsErr)
+    return
+  }
+  if (!settingsRow) return
+  const settings = settingsRow as AppSettings
 
+  let items: ExpiringEntryItem[] = []
+  if (settings.notification_enabled) {
     // Dùng chung danh sách sản phẩm và lô có hạn với app — không tải thêm bản riêng.
     const store = useWarehouseStore.getState()
     const [productsRes, entriesRes, locationsRes, zonesRes] = await Promise.all([
@@ -212,15 +151,78 @@ export async function bootstrapExpiryNotifications(): Promise<void> {
     }
 
     const { expiryEntries, products } = useWarehouseStore.getState()
-    const counts = buildScheduleExpiryCounts(
+    items = collectExpiryItems(
       expiryEntries,
       products,
       (locationsRes.data ?? []) as Location[],
       (zonesRes.data ?? []) as Zone[],
     )
+  }
 
-    await scheduleAllNotifications(settings, counts)
-  } catch (e) {
-    if (__DEV__) console.error('[notifications] bootstrapExpiryNotifications:', e)
+  // Without a session the queries answer with empty lists, which would wipe the schedule.
+  if (startedAt !== generation || !(await signedIn())) return
+  await scheduleExpiryReminders(settings, items)
+  lastScheduledAt = Date.now()
+  lastScheduledDay = todayISO()
+}
+
+/**
+ * Fetch settings + data → schedule (after login, after a change, on return).
+ * Calls made while a run is in progress are folded into one more run after it,
+ * so two schedules never interleave.
+ */
+export function bootstrapExpiryNotifications(): Promise<void> {
+  if (running) {
+    runAgain = true
+    return running
+  }
+  running = (async () => {
+    try {
+      do {
+        runAgain = false
+        await loadAndSchedule()
+      } while (runAgain)
+    } catch (e) {
+      if (__DEV__) console.error('[notifications] bootstrapExpiryNotifications:', e)
+    } finally {
+      running = null
+    }
+  })()
+  return running
+}
+
+/**
+ * Keeps the schedule in step while someone is signed in: after saves made on
+ * this phone, and when the app is opened again after a while or on a new day.
+ * Returns the cleanup.
+ */
+export function startExpiryReminderRefresh(): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const clear = () => {
+    if (timer) clearTimeout(timer)
+    timer = null
+  }
+  const flush = () => {
+    clear()
+    void bootstrapExpiryNotifications()
+  }
+
+  const stopWatching = onExpiryDataWrite(() => {
+    clear()
+    timer = setTimeout(flush, WRITE_DEBOUNCE_MS)
+  })
+  const appState = AppState.addEventListener('change', (state) => {
+    if (state === 'active') {
+      if (Date.now() - lastScheduledAt > STALE_AFTER_MS || lastScheduledDay !== todayISO()) flush()
+    } else if (state === 'background' && timer) {
+      // Do not leave a pending change to a timer that pauses in the background.
+      flush()
+    }
+  })
+
+  return () => {
+    clear()
+    stopWatching()
+    appState.remove()
   }
 }

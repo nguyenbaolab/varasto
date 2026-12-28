@@ -1,3 +1,6 @@
+import { getExpiryStatus, type ExpiryStatus } from '../utils/lotStatus'
+import { isoExpiryToDisplay } from '../utils/dateUtils'
+
 export type Location = {
   id: string
   name: string
@@ -157,7 +160,8 @@ export type InventoryEntry = {
   barcode?: string
   /** Tab Sắp hết hạn: đã giảm giá cho lô này hay chưa. */
   is_price_reduced?: boolean
-  expiry_date?: string
+  /** YYYY-MM-DD; null when the lot has no date. */
+  expiry_date?: string | null
   notes?: string
   /** F36 Market — hàng đặc biệt trên siêu thị */
   is_special: boolean
@@ -204,82 +208,41 @@ export type AuditLog = {
   new_data: Record<string, unknown> | null
 }
 
-export type ExpiryStatus = 'expired' | 'warning' | 'ok'
-export type ExpiryColor = 'red' | 'yellow' | 'green'
-export type CombinedStatus = 'expired' | 'critical' | 'warning' | 'ok'
+export type { ExpiryStatus }
+export type CombinedStatus = 'expired' | 'today' | 'critical' | 'warning' | 'ok'
 
-function parseExpiryDate(expiry_date?: string): Date | null {
-  if (!expiry_date) return null
-  const parsed = new Date(`${expiry_date}T00:00:00`)
-  if (Number.isNaN(parsed.getTime())) return null
-  return parsed
-}
-
-export function getExpiryColor(expiryDate?: string, warningDays = 30): ExpiryColor {
-  const expiry = parseExpiryDate(expiryDate)
-  if (!expiry) return 'green'
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const diffDays = Math.ceil((expiry.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
-  if (diffDays <= 0) return 'red'
-  if (diffDays <= Math.max(1, warningDays)) return 'yellow'
-  return 'green'
-}
-
-export function getExpiryStatus(expiry_date?: string, warning_days = 30): ExpiryStatus {
-  const color = getExpiryColor(expiry_date, warning_days)
-  if (color === 'red') return 'expired'
-  if (color === 'yellow') return 'warning'
-  return 'ok'
-}
-
-export function getExpiryColorHex(expiryDate?: string, warningDays = 30): string {
-  const color = getExpiryColor(expiryDate, warningDays)
-  if (color === 'red') return '#EF4444'
-  if (color === 'yellow') return '#FACC15'
-  return '#22C55E'
-}
-
+/**
+ * Worst of stock level and expiry. An empty lot is red for being out of stock;
+ * its date no longer counts. `ignoreExpiry` is the product's opt-out.
+ */
 export function getCombinedStatus(
   quantity_boxes: number,
-  expiry_date?: string,
+  expiry_date?: string | null,
   low_warning_boxes = 3,
   low_critical_boxes = 1,
-  warning_days = 30
+  warning_days = 30,
+  ignoreExpiry = false,
+  today?: string,
 ): CombinedStatus {
   if (quantity_boxes <= 0) return 'expired'
-  if (getExpiryStatus(expiry_date, warning_days) === 'expired') return 'expired'
+  const expiry = ignoreExpiry ? 'none' : getExpiryStatus(expiry_date, warning_days, today)
+  if (expiry === 'expired') return 'expired'
+  if (expiry === 'today') return 'today'
   if (quantity_boxes <= Math.max(0, low_critical_boxes)) return 'critical'
-  if (
-    quantity_boxes <= Math.max(0, low_warning_boxes) ||
-    getExpiryStatus(expiry_date, warning_days) === 'warning'
-  ) {
-    return 'warning'
-  }
+  if (quantity_boxes <= Math.max(0, low_warning_boxes) || expiry === 'soon') return 'warning'
   return 'ok'
 }
 
 export function getCombinedStatusRank(status: CombinedStatus): number {
   if (status === 'expired') return 1
-  if (status === 'critical') return 2
-  if (status === 'warning') return 3
-  return 4
+  if (status === 'today') return 2
+  if (status === 'critical') return 3
+  if (status === 'warning') return 4
+  return 5
 }
 
-export function formatExpiryDate(expiryDate?: string): string {
-  const parsed = parseExpiryDate(expiryDate)
-  if (!parsed) return 'Không hạn'
-  const yyyy = parsed.getFullYear()
-  const mm = String(parsed.getMonth() + 1).padStart(2, '0')
-  const dd = String(parsed.getDate()).padStart(2, '0')
-  return `${dd}/${mm}/${yyyy}`
-}
-
-export const EXPIRY_COLORS: Record<CombinedStatus, string> = {
-  expired: '#EF4444',
-  critical: '#EF4444',
-  warning: '#FACC15',
-  ok: '#22C55E',
+export function formatExpiryDate(expiryDate?: string | null): string {
+  return isoExpiryToDisplay(expiryDate) || 'Không hạn'
 }
 
 export const ZONE_COLORS = [

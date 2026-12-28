@@ -8,6 +8,7 @@ import { useThemeStore } from '../stores/themeStore'
 import { useRealtimeRefresh } from '../lib/useRealtimeRefresh'
 import { useWarningStore } from '../stores/warningStore'
 import { supabase } from '../lib/supabase'
+import { cancelAllNotifications } from '../lib/notifications'
 import { useIsAdmin } from '../stores/authStore'
 import {
   clearBiometricCredentials,
@@ -414,7 +415,7 @@ export default function SettingsScreen() {
       <TouchableOpacity
         style={[styles.logoutBtn, { borderColor: '#EF444440' }]}
         activeOpacity={0.7}
-        onPress={() => supabase.auth.signOut()}
+        onPress={() => void cancelAllNotifications().then(() => supabase.auth.signOut())}
       >
         <Text style={styles.logoutText}>Đăng xuất</Text>
       </TouchableOpacity>

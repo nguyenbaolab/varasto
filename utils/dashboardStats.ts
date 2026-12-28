@@ -1,4 +1,5 @@
-import { getExpiryStatus, InventoryEntry, Product } from '../types'
+import { InventoryEntry, Product } from '../types'
+import { newerProduct, todayISO, trackedExpiryStatus } from './lotStatus'
 
 export type StockPieSlice = {
   normal: number
@@ -9,6 +10,7 @@ export type StockPieSlice = {
 export type ExpiryPieSlice = {
   ok: number
   warning: number
+  today: number
   expired: number
   noExpiry: number
 }
@@ -19,6 +21,7 @@ export type DashboardStats = {
   outOfStockProducts: number
   lowStockProducts: number
   expiredLots: number
+  todayLots: number
   warningLots: number
   discontinuedProducts: number
   locationCount: number
@@ -47,6 +50,7 @@ export function computeDashboardStats(
   locationCount: number,
   zoneIdsInLocation: Set<string> | null,
   selectedZoneId: string | null,
+  today: string = todayISO(),
 ): DashboardStats {
   const filteredEntries = filterInventoryEntries(inventoryEntries, zoneIdsInLocation, selectedZoneId)
 
@@ -100,32 +104,15 @@ export function computeDashboardStats(
     }
   }
 
-  let expiredLots = 0
-  let warningLots = 0
-  const expiryPie: ExpiryPieSlice = { ok: 0, warning: 0, expired: 0, noExpiry: 0 }
-
+  // Empty lots, archived products and opted-out products count nowhere.
+  const expiryPie: ExpiryPieSlice = { ok: 0, warning: 0, today: 0, expired: 0, noExpiry: 0 }
   for (const entry of filteredEntries) {
-    const product: Product | undefined =
-      productMap.get(entry.product_id) ?? entry.product
-    if (!product || product.is_archived) continue
-    if (product.ignore_expiry_warning) continue
-
-    const warningDays = product.warning_days ?? 30
-    if (!entry.expiry_date) {
-      expiryPie.noExpiry += 1
-      continue
-    }
-
-    const status = getExpiryStatus(entry.expiry_date, warningDays)
-    if (status === 'expired') {
-      expiredLots += 1
-      expiryPie.expired += 1
-    } else if (status === 'warning') {
-      warningLots += 1
-      expiryPie.warning += 1
-    } else {
-      expiryPie.ok += 1
-    }
+    const product = newerProduct(productMap.get(entry.product_id), entry.product)
+    const status = trackedExpiryStatus(entry, product, today)
+    if (status === null) continue
+    if (status === 'none') expiryPie.noExpiry += 1
+    else if (status === 'soon') expiryPie.warning += 1
+    else expiryPie[status] += 1
   }
 
   return {
@@ -133,8 +120,9 @@ export function computeDashboardStats(
     activeSkuCount,
     outOfStockProducts,
     lowStockProducts,
-    expiredLots,
-    warningLots,
+    expiredLots: expiryPie.expired,
+    todayLots: expiryPie.today,
+    warningLots: expiryPie.warning,
     discontinuedProducts,
     locationCount,
     stockPie,

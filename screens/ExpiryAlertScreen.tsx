@@ -22,30 +22,32 @@ import {
   type AppSettings,
 } from '../lib/notifications'
 import {
-  countFromExpiringItems,
+  buildExpirySections,
+  collectExpiryItems,
+  countByLocationType,
   formatWhMarketLabel,
-  getExpiringEntriesExactDay,
-  getExpiringEntriesRange,
   type ExpiringEntryItem,
+  type ExpirySectionKey,
 } from '../utils/expiryCountUtils'
+import { EXPIRY_STATUS_LABELS, type AlertStatus } from '../utils/lotStatus'
+import { useTodayKey } from '../lib/useTodayKey'
 import { isoExpiryToDisplay } from '../utils/dateUtils'
 import type { InventoryEntry, Location, Product, Zone } from '../types'
 import ImageViewerModal from '../components/ImageViewerModal'
 import ProductImage from '../components/ProductImage'
 
-type SectionDef =
-  | { key: string; label: string; kind: 'exact'; daysFromToday: 0 | 1 | 2 | 3 }
-  | { key: string; label: string; kind: 'week' }
-  | { key: string; label: string; kind: 'month' }
-
-const SECTION_DEFS: SectionDef[] = [
-  { key: 'today', label: 'Hôm nay', kind: 'exact', daysFromToday: 0 },
-  { key: 'day1', label: '1 ngày tới', kind: 'exact', daysFromToday: 1 },
-  { key: 'day2', label: '2 ngày tới', kind: 'exact', daysFromToday: 2 },
-  { key: 'day3', label: '3 ngày tới', kind: 'exact', daysFromToday: 3 },
-  { key: 'week', label: 'Tuần này (7 ngày)', kind: 'week' },
-  { key: 'month', label: 'Tháng này', kind: 'month' },
+const SECTION_DEFS: { key: ExpirySectionKey; label: string }[] = [
+  { key: 'expired', label: 'Quá hạn' },
+  { key: 'today', label: 'Hết hạn hôm nay' },
+  { key: 'day1', label: '1 ngày tới' },
+  { key: 'day2', label: '2 ngày tới' },
+  { key: 'day3', label: '3 ngày tới' },
+  { key: 'week', label: 'Tuần này (4–7 ngày tới)' },
+  { key: 'month', label: 'Tháng này (còn lại)' },
+  { key: 'later', label: 'Sắp hết hạn sau tháng này' },
 ]
+
+const SUMMARY_STATUSES: AlertStatus[] = ['expired', 'today', 'soon']
 
 /** F35 Done — cài đặt thông báo + 6 section danh sách hết hạn. */
 export default function ExpiryAlertScreen() {
@@ -134,100 +136,35 @@ export default function ExpiryAlertScreen() {
     }, [loadAll]),
   )
 
-  const sectionLists = useMemo(() => {
-    if (!dataReady) {
-      return {
-        today: [] as ExpiringEntryItem[],
-        day1: [] as ExpiringEntryItem[],
-        day2: [] as ExpiringEntryItem[],
-        day3: [] as ExpiringEntryItem[],
-        week: [] as ExpiringEntryItem[],
-        month: [] as ExpiringEntryItem[],
-      }
-    }
+  const today = useTodayKey()
 
-    const today = getExpiringEntriesExactDay(
-      inventoryEntries,
-      products,
-      allLocations,
-      zones,
-      0,
-    )
-    const day1 = getExpiringEntriesExactDay(
-      inventoryEntries,
-      products,
-      allLocations,
-      zones,
-      1,
-    )
-    const day2 = getExpiringEntriesExactDay(
-      inventoryEntries,
-      products,
-      allLocations,
-      zones,
-      2,
-    )
-    const day3 = getExpiringEntriesExactDay(
-      inventoryEntries,
-      products,
-      allLocations,
-      zones,
-      3,
-    )
+  const items = useMemo(
+    () =>
+      dataReady
+        ? collectExpiryItems(inventoryEntries, products, allLocations, zones, today)
+        : [],
+    [dataReady, inventoryEntries, products, allLocations, zones, today],
+  )
 
-    const excludeExact = new Set<string>([
-      ...today.map((i) => i.entryId),
-      ...day1.map((i) => i.entryId),
-      ...day2.map((i) => i.entryId),
-      ...day3.map((i) => i.entryId),
-    ])
-
-    const week = getExpiringEntriesRange(
-      inventoryEntries,
-      products,
-      allLocations,
-      zones,
-      7,
-      excludeExact,
-    )
-
-    const excludeWeekAndExact = new Set<string>([
-      ...excludeExact,
-      ...week.map((i) => i.entryId),
-    ])
-
-    const month = getExpiringEntriesRange(
-      inventoryEntries,
-      products,
-      allLocations,
-      zones,
-      30,
-      excludeWeekAndExact,
-    )
-
-    return { today, day1, day2, day3, week, month }
-  }, [dataReady, inventoryEntries, products, allLocations, zones])
+  const sectionLists = useMemo(() => buildExpirySections(items, today), [items, today])
 
   const sections = useMemo(() => {
     return SECTION_DEFS.map((def) => {
-      const entries =
-        def.kind === 'exact'
-          ? sectionLists[
-              (['today', 'day1', 'day2', 'day3'] as const)[def.daysFromToday]
-            ]
-          : def.kind === 'week'
-            ? sectionLists.week
-            : sectionLists.month
-      const counts = countFromExpiringItems(entries)
+      const entries = sectionLists[def.key]
+      const counts = countByLocationType(entries)
       const labelCounts = formatWhMarketLabel(counts.warehouse, counts.market)
-      return {
-        ...def,
-        entries,
-        counts,
-        subtitle: labelCounts ?? 'Không có',
-      }
+      return { ...def, entries, subtitle: labelCounts ?? 'Không có' }
     })
   }, [sectionLists])
+
+  /** Cùng cách đếm với Dashboard, tab Thông báo và thông báo trên máy. */
+  const statusCounts = useMemo(() => {
+    const counts = { expired: 0, today: 0, soon: 0 }
+    for (const item of items) {
+      if (item.status !== 'ok') counts[item.status] += 1
+    }
+    return counts
+  }, [items])
 
   const allEmpty = useMemo(
     () => sections.every((s) => s.entries.length === 0),
@@ -237,15 +174,9 @@ export default function ExpiryAlertScreen() {
   // Default expand: mở nếu có entries (reset mỗi lần data load)
   useEffect(() => {
     if (!dataReady) return
-    const next: Record<string, boolean> = {
-      today: sectionLists.today.length > 0,
-      day1: sectionLists.day1.length > 0,
-      day2: sectionLists.day2.length > 0,
-      day3: sectionLists.day3.length > 0,
-      week: sectionLists.week.length > 0,
-      month: sectionLists.month.length > 0,
-    }
-    setExpandedSections(next)
+    setExpandedSections(
+      Object.fromEntries(SECTION_DEFS.map((def) => [def.key, sectionLists[def.key].length > 0])),
+    )
   }, [dataReady, sectionLists])
 
   function toggleSection(key: string) {
@@ -318,8 +249,12 @@ export default function ExpiryAlertScreen() {
         ? `${item.quantityBoxes} thùng`
         : `${item.quantityBoxes} SP`
     const expiryDisplay = isoExpiryToDisplay(item.expiryDate) || item.expiryDate
-    const expiryColor =
-      item.daysUntilExpiry <= 0 ? colors.statusExpired : colors.statusWarning
+    const expiryColor = {
+      expired: colors.statusExpired,
+      today: colors.statusToday,
+      soon: colors.statusWarning,
+      ok: colors.sub,
+    }[item.status]
 
     return (
       <TouchableOpacity
@@ -427,11 +362,12 @@ export default function ExpiryAlertScreen() {
     <>
       <Text style={[styles.note, { color: colors.sub }]}>
         {`Thông báo tự động về hàng hết hạn:
-• Hàng ngày: 4 mốc đếm ngược (hôm nay / 1 / 2 / 3 ngày tới)
-• Thứ Hai hàng tuần: hàng hết hạn trong 7 ngày
-• Ngày 1 hàng tháng: hàng hết hạn trong tháng
+• Mỗi ngày một thông báo: quá hạn, hết hạn hôm nay, sắp hết hạn
+• Thứ Hai: thêm số lô hết hạn trong 7 ngày tới
+• Ngày 1: thêm số lô hết hạn trong tháng
+Không còn lô nào cần nhắc thì không báo.
 
-Số liệu trong thông báo được cập nhật mỗi khi có người mở app.`}
+Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app gần nhất.`}
       </Text>
 
       <View
@@ -529,6 +465,11 @@ Số liệu trong thông báo được cập nhật mỗi khi có người mở 
 
       <Text style={[styles.sectionTitle, { color: colors.sub }]}>
         Hàng hết hạn
+      </Text>
+      <Text style={[styles.note, { color: colors.text }]}>
+        {SUMMARY_STATUSES.map(
+          (status) => `${EXPIRY_STATUS_LABELS[status]}: ${statusCounts[status]} lô`,
+        ).join(' · ')}
       </Text>
 
       {allEmpty ? (

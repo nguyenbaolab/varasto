@@ -12,6 +12,7 @@ export type ThemeColors = {
   cellBorder: string
   statusExpired: string
   statusCritical: string
+  statusToday: string
   statusWarning: string
   statusOk: string
   badgeExpiredBg: string
@@ -30,6 +31,7 @@ const darkColors: ThemeColors = {
   cellBorder: '#2a2a2a',
   statusExpired: '#EF4444',
   statusCritical: '#EF4444',
+  statusToday: '#F97316',
   statusWarning: '#FACC15',
   statusOk: '#22C55E',
   badgeExpiredBg: '#3b1f22',
@@ -48,6 +50,7 @@ const lightColors: ThemeColors = {
   cellBorder: '#d0d0d0',
   statusExpired: '#DC2626',
   statusCritical: '#DC2626',
+  statusToday: '#EA580C',
   statusWarning: '#EAB308',
   statusOk: '#16a34a',
   badgeExpiredBg: '#fee2e2',

@@ -9,10 +9,14 @@ import { supabase } from '../lib/supabase'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useThemeStore, type ThemeColors } from '../stores/themeStore'
-import { Zone, ZoneCell, InventoryEntry, Product, Location, formatExpiryDate, getCombinedStatus, getCombinedStatusRank, ZONE_COLORS } from '../types'
+import { Zone, ZoneCell, InventoryEntry, Product, Location, formatExpiryDate, getCombinedStatusRank, ZONE_COLORS, CombinedStatus } from '../types'
 import { useWarningStore } from '../stores/warningStore'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
-import { getDisplayColorForEntry } from '../utils/statusUtils'
+import {
+  getDisplayColorForEntry,
+  getLotCombinedStatus,
+} from '../utils/statusUtils'
+import { useTodayKey } from '../lib/useTodayKey'
 import ZoneDetailSheet from '../components/ZoneDetailSheet'
 
 const CELL_SIZE = 56
@@ -82,15 +86,7 @@ function buildHighlightMapFromEntries(
 
 /** Rank thấp = tệ hơn (1 expired … 4 ok) — dùng ascending để đỏ → vàng → xanh. */
 function getEntryStatusRank(entry: InventoryEntry): number {
-  return getCombinedStatusRank(
-    getCombinedStatus(
-      entry.quantity_boxes,
-      entry.expiry_date,
-      entry.product?.low_warning_boxes ?? 3,
-      entry.product?.low_critical_boxes ?? 1,
-      entry.product?.warning_days ?? 30,
-    ),
-  )
+  return getCombinedStatusRank(getLotCombinedStatus(entry, entry.product))
 }
 
 function compareEntriesByStatusThenName(a: InventoryEntry, b: InventoryEntry): number {
@@ -166,6 +162,7 @@ export default function MapScreen() {
 
   const { colors, loadTheme } = useThemeStore()
   const { expiryWarningEnabled, lowStockWarningEnabled } = useWarningStore()
+  const today = useTodayKey()
   const canWrite = useCanWrite()
   const isReadOnly = useIsReadOnly()
 
@@ -656,56 +653,35 @@ export default function MapScreen() {
       if (zoneEntries.length === 0) continue
 
       let worstRank = 99
-      let worstStatus: 'expired' | 'critical' | 'warning' | 'ok' = 'ok'
+      let worstStatus: CombinedStatus = 'ok'
+      let worstEntry: InventoryEntry | undefined
       for (const entry of zoneEntries) {
         const product = entry.product ?? products.find((p) => p.id === entry.product_id)
-        const status = getCombinedStatus(
-          entry.quantity_boxes,
-          entry.expiry_date,
-          product?.low_warning_boxes ?? 3,
-          product?.low_critical_boxes ?? 1,
-          product?.warning_days ?? 30
-        )
+        const status = getLotCombinedStatus(entry, product, today)
         const rank = getCombinedStatusRank(status)
         if (rank < worstRank) {
           worstRank = rank
           worstStatus = status
+          worstEntry = entry
         }
       }
-      if (worstStatus !== 'ok') {
-        let worstEntry: InventoryEntry | undefined
-        for (const entry of zoneEntries) {
-          const product = entry.product ?? products.find((p) => p.id === entry.product_id)
-          const status = getCombinedStatus(
-            entry.quantity_boxes,
-            entry.expiry_date,
-            product?.low_warning_boxes ?? 3,
-            product?.low_critical_boxes ?? 1,
-            product?.warning_days ?? 30,
-          )
-          if (status === worstStatus) {
-            worstEntry = entry
-            break
-          }
-        }
-        if (worstEntry) {
-          const product = worstEntry.product ?? products.find((p) => p.id === worstEntry!.product_id)
-          map.set(
-            zone.id,
-            getDisplayColorForEntry(
-              worstEntry,
-              product,
-              colors,
-              expiryWarningEnabled,
-              lowStockWarningEnabled,
-            ),
-          )
-        }
+      if (worstStatus !== 'ok' && worstEntry) {
+        const product = worstEntry.product ?? products.find((p) => p.id === worstEntry!.product_id)
+        map.set(
+          zone.id,
+          getDisplayColorForEntry(
+            worstEntry,
+            product,
+            colors,
+            expiryWarningEnabled,
+            lowStockWarningEnabled,
+          ),
+        )
       }
     }
 
     return map
-  }, [zones, inventoryEntries, products, colors, expiryWarningEnabled, lowStockWarningEnabled])
+  }, [zones, inventoryEntries, products, colors, expiryWarningEnabled, lowStockWarningEnabled, today])
 
   function renderGrid() {
     const rows = []

@@ -14,6 +14,7 @@ import { useShallow } from 'zustand/react/shallow'
 import SimplePieChart, { PieSlice } from '../components/SimplePieChart'
 import FilterModal, { formatFilterSummary, type FilterMode } from '../components/FilterModal'
 import { useThemeStore } from '../stores/themeStore'
+import { useTodayKey } from '../lib/useTodayKey'
 import { useRealtimeRefresh } from '../lib/useRealtimeRefresh'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { Location, Zone } from '../types'
@@ -22,6 +23,7 @@ import { supabase } from '../lib/supabase'
 
 const COLOR_OK = '#22C55E'
 const COLOR_WARN = '#FACC15'
+const COLOR_TODAY = '#F97316'
 const COLOR_DANGER = '#EF4444'
 const COLOR_NEUTRAL = '#9CA3AF'
 const FOCUS_FETCH_TTL_MS = 30_000
@@ -40,6 +42,7 @@ type StatCard = {
 export default function DashboardScreen() {
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
+  const today = useTodayKey()
   const {
     locations,
     products,
@@ -146,14 +149,16 @@ export default function DashboardScreen() {
         filterMode === 'all' ? locations.length : filterLocations.length,
         effectiveZoneSet,
         selectedZoneId,
+        today,
       ),
-    [products, inventoryEntries, locations.length, filterLocations.length, filterMode, effectiveZoneSet, selectedZoneId],
+    [products, inventoryEntries, locations.length, filterLocations.length, filterMode, effectiveZoneSet, selectedZoneId, today],
   )
 
   const navigateToNotifications = useCallback(
     (params: {
       initialTab: 'expiry' | 'lowStock'
       showExpiredFilter?: boolean
+      showTodayFilter?: boolean
       showWarningFilter?: boolean
       showOutOfStockFilter?: boolean
       showLowStockFilter?: boolean
@@ -189,11 +194,19 @@ export default function DashboardScreen() {
       },
       {
         key: 'expiredLots',
-        label: 'Lô hết hạn',
+        label: 'Lô quá hạn',
         value: stats.expiredLots,
         color: COLOR_DANGER,
         onPress: () =>
           navigateToNotifications({ initialTab: 'expiry', showExpiredFilter: true }),
+      },
+      {
+        key: 'todayLots',
+        label: 'Lô hết hạn hôm nay',
+        value: stats.todayLots,
+        color: COLOR_TODAY,
+        onPress: () =>
+          navigateToNotifications({ initialTab: 'expiry', showTodayFilter: true }),
       },
       {
         key: 'warningLots',
@@ -228,7 +241,8 @@ export default function DashboardScreen() {
     () => [
       { label: '🟢 Còn hạn', value: stats.expiryPie.ok, color: COLOR_OK },
       { label: '🟡 Sắp hết hạn', value: stats.expiryPie.warning, color: COLOR_WARN },
-      { label: '🔴 Hết hạn', value: stats.expiryPie.expired, color: COLOR_DANGER },
+      { label: '🟠 Hết hạn hôm nay', value: stats.expiryPie.today, color: COLOR_TODAY },
+      { label: '🔴 Quá hạn', value: stats.expiryPie.expired, color: COLOR_DANGER },
       { label: '⚪ Không có hạn', value: stats.expiryPie.noExpiry, color: COLOR_NEUTRAL },
     ],
     [stats.expiryPie],

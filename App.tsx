@@ -42,6 +42,7 @@ import {
   bootstrapExpiryNotifications,
   cancelAllNotifications,
   setupNotificationHandler,
+  startExpiryReminderRefresh,
 } from './lib/notifications'
 
 const Tab = createBottomTabNavigator()
@@ -346,7 +347,8 @@ export default function App() {
     if (!session) {
       clearCurrentUserProfile()
       // F37: giữ credentials SecureStore — chỉ xoá khi tắt toggle / password sai
-      void cancelAllNotifications()
+      // Reminders stay when the session merely ends (app restart, idle logout);
+      // signing out by hand or a disabled account removes them.
       setDataReady(false)
       setBootstrapDone(false)
       useWarehouseStore.getState().resetLoadCache()
@@ -363,6 +365,7 @@ export default function App() {
 
       if (!profile) {
         Alert.alert('Lỗi', 'Không tìm thấy hồ sơ tài khoản')
+        await cancelAllNotifications()
         await supabase.auth.signOut()
         clearCurrentUserProfile()
         return
@@ -370,6 +373,7 @@ export default function App() {
 
       if (profile.is_disabled) {
         Alert.alert('Tài khoản đã bị vô hiệu hóa')
+        await cancelAllNotifications()
         await supabase.auth.signOut()
         clearCurrentUserProfile()
         return
@@ -400,6 +404,12 @@ export default function App() {
       cancelled = true
     }
   }, [session, fetchCurrentUserProfile, clearCurrentUserProfile, updateLastLogin])
+
+  // Đặt lại lịch nhắc khi dữ liệu đổi hoặc khi quay lại app.
+  useEffect(() => {
+    if (!session) return
+    return startExpiryReminderRefresh()
+  }, [session])
 
   // B13 — warm-cache background SAU khi Tabs hiện (không gate splash)
   useEffect(() => {
@@ -508,7 +518,7 @@ export default function App() {
           const newRecord = payload.new as { is_disabled?: boolean }
           if (newRecord.is_disabled === true) {
             Alert.alert('Tài khoản đã bị vô hiệu hóa', 'Bạn sẽ bị đăng xuất.')
-            void supabase.auth.signOut()
+            void cancelAllNotifications().then(() => supabase.auth.signOut())
             clearCurrentUserProfile()
             return
           }

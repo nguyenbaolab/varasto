@@ -2,4 +2,5 @@
 export const supabase = {
   from: (...args) => globalThis.__supabase.from(...args),
   storage: { from: (...args) => globalThis.__supabase.storage.from(...args) },
+  auth: { getSession: () => globalThis.__supabase.auth.getSession() },
 }

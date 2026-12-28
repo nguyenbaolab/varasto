@@ -25,6 +25,8 @@ import { supabase } from '../lib/supabase'
 import { navigateToTabMainFromNestedStack } from '../lib/tabNavigation'
 import { normalizeText } from '../utils/textUtils'
 import { pickImage, uploadProductImage } from '../utils/imageUtils'
+import { checkExpiryInput } from '../utils/dateUtils'
+import ExpiryDateField from '../components/ExpiryDateField'
 
 type AddInventoryRouteParams = {
   zoneId?: string
@@ -37,32 +39,6 @@ type AddInventoryRouteParams = {
   barcodeScannedAt?: number
   /** Tab gốc để nút Hủy về `…Main` (từ scanner / luồng có truyền). */
   returnTab?: string
-}
-
-// Parse DD/MM/YYYY -> YYYY-MM-DD để lưu xuống Supabase
-function parseDisplayDateToIso(raw: string): string | null {
-  const value = raw.trim()
-  if (!value) return null
-
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
-  if (!match) return null
-
-  const day = Number(match[1])
-  const month = Number(match[2])
-  const year = Number(match[3])
-  const date = new Date(year, month - 1, day)
-
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return null
-  }
-
-  const mm = String(month).padStart(2, '0')
-  const dd = String(day).padStart(2, '0')
-  return `${year}-${mm}-${dd}`
 }
 
 export default function AddInventoryScreen() {
@@ -376,11 +352,12 @@ export default function AddInventoryScreen() {
       return
     }
 
-    const expiryDateIso = parseDisplayDateToIso(expiryDisplay)
-    if (expiryDisplay.trim() && !expiryDateIso) {
-      Alert.alert('Ngày không hợp lệ', 'Hạn sử dụng cần đúng định dạng DD/MM/YYYY.')
+    const expiry = checkExpiryInput(expiryDisplay)
+    if (expiry.error !== null) {
+      Alert.alert('Hạn không hợp lệ', expiry.error)
       return
     }
+    const expiryDateIso = expiry.iso ?? undefined
 
     setIsSaving(true)
 
@@ -459,7 +436,7 @@ export default function AddInventoryScreen() {
       tier: selectedTier,
       quantity_boxes: quantity,
       barcode: lotBarcode.trim() || undefined,
-      expiry_date: expiryDateIso ?? undefined,
+      expiry_date: expiryDateIso,
       notes: batchNote.trim() || undefined,
     })
     if (lotBarcode.trim()) {
@@ -927,14 +904,11 @@ export default function AddInventoryScreen() {
           maxLength={6}
         />
 
-        <Text style={[styles.label, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY)</Text>
-        <TextInput
-          style={[styles.input, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
-          placeholder="VD: 30/12/2026"
-          placeholderTextColor={colors.sub}
+        <Text style={[styles.label, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)</Text>
+        <ExpiryDateField
+          inputStyle={[styles.input, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
           value={expiryDisplay}
           onChangeText={setExpiryDisplay}
-          maxLength={10}
         />
 
         <Text style={[styles.label, { color: colors.sub }]}>Ghi chú lô hàng</Text>

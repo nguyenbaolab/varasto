@@ -24,11 +24,11 @@ import FilterModal, { formatFilterSummary, type FilterMode } from '../components
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useShallow } from 'zustand/react/shallow'
 import { useThemeStore } from '../stores/themeStore'
+import { useTodayKey } from '../lib/useTodayKey'
 import { useWarningStore } from '../stores/warningStore'
 import {
   CombinedStatus,
   formatExpiryDate,
-  getCombinedStatus,
   getCombinedStatusRank,
   InventoryEntry,
   Location,
@@ -39,6 +39,7 @@ import {
   getDisplayColor,
   getDisplayColorContextFromEntry,
   getWorstDisplayColorForEntries,
+  getLotCombinedStatus,
 } from '../utils/statusUtils'
 import { supabase } from '../lib/supabase'
 import { normalizeText } from '../utils/textUtils'
@@ -110,6 +111,7 @@ export default function ProductsScreen() {
   )
   const { colors } = useThemeStore()
   const { expiryWarningEnabled, lowStockWarningEnabled } = useWarningStore()
+  const today = useTodayKey()
   const canWrite = useCanWrite()
   const isReadOnly = useIsReadOnly()
   const [searchQuery, setSearchQuery] = useState('')
@@ -852,13 +854,7 @@ export default function ProductsScreen() {
               ) : (
                 <View style={styles.lotGroupWrap}>
                   {groupedLots.map((lot, index) => {
-                    const lotStatus = getCombinedStatus(
-                      lot.quantity_boxes,
-                      lot.expiry_date,
-                      product.low_warning_boxes ?? 3,
-                      product.low_critical_boxes ?? 1,
-                      product.warning_days ?? 30
-                    )
+                    const lotStatus = getLotCombinedStatus(lot, product, today)
                     const dotColor = getDisplayColor(
                       lotStatus,
                       colors,
@@ -907,6 +903,7 @@ export default function ProductsScreen() {
       colors,
       expiryWarningEnabled,
       lowStockWarningEnabled,
+      today,
       uploadingProductId,
       qtySplitByProduct,
       navigation,
@@ -933,13 +930,7 @@ export default function ProductsScreen() {
     let worstStatus: CombinedStatus = 'ok'
     let worstRank = 99
     for (const entry of entries) {
-      const status = getCombinedStatus(
-        entry.quantity_boxes,
-        entry.expiry_date,
-        entry.product?.low_warning_boxes ?? 3,
-        entry.product?.low_critical_boxes ?? 1,
-        entry.product?.warning_days ?? 30
-      )
+      const status = getLotCombinedStatus(entry, entry.product)
       const rank = getCombinedStatusRank(status)
       if (rank < worstRank) {
         worstRank = rank
@@ -1127,6 +1118,7 @@ export default function ProductsScreen() {
           setCartLots([])
           setCartPickingListId(null)
         }}
+        isSuggestable={(entry) => locationTypeOfEntry(entry, locationById) === 'warehouse'}
         onConfirm={handleCartConfirm}
       />
 
