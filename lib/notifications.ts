@@ -16,8 +16,11 @@ export type AppSettings = {
 }
 
 const CHANNEL_ID = 'expiry-alerts'
-/** Saves usually come in bursts (a picking list, several lots); reschedule once after. */
-const WRITE_DEBOUNCE_MS = 5_000
+/**
+ * Rescheduling reloads the lots, so wait for editing to pause. Leaving the app
+ * reschedules at once, which is when the reminders have to be right.
+ */
+const WRITE_DEBOUNCE_MS = 60_000
 /** Coming back to the app after this long picks up what other phones changed. */
 const STALE_AFTER_MS = 10 * 60_000
 

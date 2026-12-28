@@ -102,10 +102,10 @@ test('a save reschedules once after a pause, or at once when the app is left', a
 
   await write('https://x.test/rest/v1/inventory_entries?id=eq.1', { method: 'PATCH' })
   await write('https://x.test/rest/v1/inventory_entries?id=eq.2', { method: 'PATCH' })
-  t.mock.timers.tick(4000)
+  t.mock.timers.tick(59_000)
   await settle()
   assert.equal(pending.size, 0)
-  t.mock.timers.tick(1000)
+  t.mock.timers.tick(1_000)
   await settle()
   assert.ok(pending.size > 0)
 
