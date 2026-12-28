@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -19,6 +18,7 @@ import { useCanWrite, useIsReadOnly } from '../stores/authStore'
 import { supabase } from '../lib/supabase'
 import { normalizeText } from '../utils/textUtils'
 import ImageViewerModal from '../components/ImageViewerModal'
+import ProductImage from '../components/ProductImage'
 import LotPickerModal from '../components/LotPickerModal'
 import {
   InventoryEntry,
@@ -458,11 +458,7 @@ export default function PickingDetailScreen() {
     if (uri) {
       return (
         <TouchableOpacity activeOpacity={0.85} onPress={() => setZoomImageUrl(uri)}>
-          <Image
-            source={{ uri }}
-            style={{ width: size, height: size, borderRadius: 8 }}
-            resizeMode="cover"
-          />
+          <ProductImage uri={uri} style={{ width: size, height: size, borderRadius: 8 }} />
         </TouchableOpacity>
       )
     }

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  Image,
   ScrollView,
   StyleSheet,
   Switch,
@@ -31,6 +30,7 @@ import {
 import { isoExpiryToDisplay } from '../utils/dateUtils'
 import type { InventoryEntry, Location, Product, Zone } from '../types'
 import ImageViewerModal from '../components/ImageViewerModal'
+import ProductImage from '../components/ProductImage'
 
 type SectionDef =
   | { key: string; label: string; kind: 'exact'; daysFromToday: 0 | 1 | 2 | 3 }
@@ -336,11 +336,7 @@ export default function ExpiryAlertScreen() {
             activeOpacity={0.85}
             onPress={() => setZoomImageUrl(item.productImageUrl)}
           >
-            <Image
-              source={{ uri: item.productImageUrl }}
-              style={styles.thumb}
-              resizeMode="cover"
-            />
+            <ProductImage uri={item.productImageUrl} style={styles.thumb} />
           </TouchableOpacity>
         ) : (
           <View style={[styles.thumb, { backgroundColor: colors.border }]} />

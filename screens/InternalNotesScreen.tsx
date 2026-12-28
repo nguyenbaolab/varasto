@@ -14,7 +14,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { Image } from 'expo-image'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useWarehouseStore } from '../stores/warehouseStore'
@@ -25,6 +24,7 @@ import { normalizeText } from '../utils/textUtils'
 import { deleteNoteImage, pickImage, uploadNoteImage } from '../utils/imageUtils'
 import type { InternalNote, InternalNoteFolder, Product } from '../types'
 import ImageViewerModal from '../components/ImageViewerModal'
+import ProductImage from '../components/ProductImage'
 
 /** Format created_at ISO → DD/MM/YYYY HH:mm */
 function formatNoteDate(iso: string): string {
@@ -208,7 +208,7 @@ export default function InternalNotesScreen() {
         {imageUri ? (
           <View style={styles.noteImageWrap}>
             <TouchableOpacity onPress={() => setZoomImageUrl(imageUri)}>
-              <Image source={{ uri: imageUri }} style={styles.noteImagePreview} contentFit="cover" cachePolicy="disk" />
+              <ProductImage uri={imageUri} style={styles.noteImagePreview} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.removeImageBtn} onPress={() => onSet(null)}>
               <Text style={{ color: colors.sub, fontSize: 12 }}>✕ Xoá ảnh</Text>
@@ -582,7 +582,7 @@ export default function InternalNotesScreen() {
           <View style={styles.thumbnailContainer}>
             {imageUrl ? (
               <TouchableOpacity activeOpacity={0.85} onPress={() => setZoomImageUrl(imageUrl)}>
-                <Image source={{ uri: imageUrl }} style={styles.thumbnail} contentFit="cover" cachePolicy="disk" />
+                <ProductImage uri={imageUrl} style={styles.thumbnail} />
               </TouchableOpacity>
             ) : canWrite ? (
               <TouchableOpacity
@@ -830,12 +830,7 @@ export default function InternalNotesScreen() {
                         activeOpacity={0.85}
                         onPress={() => setZoomImageUrl(selectedProduct.image_url ?? null)}
                       >
-                        <Image
-                          source={{ uri: selectedProduct.image_url }}
-                          style={styles.selectedThumb}
-                          contentFit="cover"
-                          cachePolicy="disk"
-                        />
+                        <ProductImage uri={selectedProduct.image_url} style={styles.selectedThumb} />
                       </TouchableOpacity>
                     ) : (
                       <View

@@ -9,6 +9,8 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Image } from 'expo-image'
+import { thumbnailTracker } from '../utils/thumbnails'
 
 const MIN_SCALE = 1
 const MAX_SCALE = 4
@@ -115,6 +117,9 @@ export default function ImageViewerModal({ uri, onClose, onChangeImage }: Props)
     [uri],
   )
 
+  /** Ảnh chờ: ảnh nhỏ thường đã có trong cache từ danh sách. */
+  const preview = uri ? thumbnailTracker.pick(uri) : null
+
   return (
     <Modal visible={uri !== null} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.container}>
@@ -136,14 +141,21 @@ export default function ImageViewerModal({ uri, onClose, onChangeImage }: Props)
 
         <View style={styles.imageWrap} {...panResponder.panHandlers}>
           {uri ? (
-            <Animated.Image
-              source={{ uri }}
+            <Animated.View
               style={[
                 styles.image,
                 { transform: [{ translateX }, { translateY }, { scale }] },
               ]}
-              resizeMode="contain"
-            />
+            >
+              <Image
+                source={{ uri }}
+                style={StyleSheet.absoluteFill}
+                contentFit="contain"
+                cachePolicy="memory-disk"
+                placeholder={preview?.isThumbnail ? { uri: preview.uri } : null}
+                placeholderContentFit="contain"
+              />
+            </Animated.View>
           ) : null}
         </View>
       </View>

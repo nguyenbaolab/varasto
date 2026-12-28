@@ -3,7 +3,6 @@ import {
   ActionSheetIOS,
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -19,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'
 import ImageViewerModal from '../components/ImageViewerModal'
+import ProductImage from '../components/ProductImage'
 import { useThemeStore } from '../stores/themeStore'
 import { useWarningStore } from '../stores/warningStore'
 import { useWarehouseStore } from '../stores/warehouseStore'
@@ -1118,7 +1118,7 @@ export default function ProductDetailScreen() {
                 <ActivityIndicator />
               </View>
             ) : product?.image_url ? (
-              <Image source={{ uri: product.image_url }} style={styles.imagePreview} resizeMode="cover" />
+              <ProductImage uri={product.image_url} style={styles.imagePreview} />
             ) : (
               <View style={[styles.imagePreview, styles.imagePlaceholder, { backgroundColor: colors.border }]}>
                 <Text style={{ fontSize: 32 }}>📷</Text>

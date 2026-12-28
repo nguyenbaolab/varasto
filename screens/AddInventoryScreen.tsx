@@ -3,7 +3,6 @@ import {
   ActionSheetIOS,
   ActivityIndicator,
   Alert,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRoute, useNavigation } from '@react-navigation/native'
 import ImageViewerModal from '../components/ImageViewerModal'
+import ProductImage from '../components/ProductImage'
 import { useThemeStore } from '../stores/themeStore'
 import { useIsReadOnly } from '../stores/authStore'
 import { useWarehouseStore } from '../stores/warehouseStore'
@@ -874,11 +874,7 @@ export default function AddInventoryScreen() {
               {newProductImageUri ? (
                 <>
                   <TouchableOpacity activeOpacity={0.85} onPress={() => setViewingNewProductImage(true)}>
-                    <Image
-                      source={{ uri: newProductImageUri }}
-                      style={styles.newProductImagePreview}
-                      resizeMode="cover"
-                    />
+                    <ProductImage uri={newProductImageUri} style={styles.newProductImagePreview} />
                   </TouchableOpacity>
                   <TouchableOpacity onPress={showNewProductImageOptions} style={styles.newProductChangeImageBtn}>
                     <Text style={{ color: colors.accent, fontSize: 13 }}>Đổi ảnh</Text>

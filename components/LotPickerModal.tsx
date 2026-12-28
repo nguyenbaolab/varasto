@@ -9,9 +9,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { Image } from 'expo-image'
 import { useThemeStore } from '../stores/themeStore'
 import ImageViewerModal from './ImageViewerModal'
+import ProductImage from './ProductImage'
 import { formatExpiryDate, InventoryEntry, Product } from '../types'
 
 export type LotPickerSelection = { entry: InventoryEntry; qty: number }
@@ -90,7 +90,7 @@ export default function LotPickerModal({
                   activeOpacity={0.85}
                   onPress={() => setZoomImageUrl(product.image_url!)}
                 >
-                  <Image source={{ uri: product.image_url }} style={styles.modalThumb} contentFit="cover" cachePolicy="disk" />
+                  <ProductImage uri={product.image_url} style={styles.modalThumb} />
                 </TouchableOpacity>
               ) : (
                 <View

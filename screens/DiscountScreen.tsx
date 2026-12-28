@@ -11,7 +11,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { Image } from 'expo-image'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import * as FileSystem from 'expo-file-system/legacy'
@@ -19,6 +18,8 @@ import * as Print from 'expo-print'
 import * as Sharing from 'expo-sharing'
 import FilterModal, { formatFilterSummary, type FilterMode } from '../components/FilterModal'
 import ImageViewerModal from '../components/ImageViewerModal'
+import ProductImage from '../components/ProductImage'
+import { thumbnailUrl } from '../utils/thumbnails'
 import { useCanWrite } from '../stores/authStore'
 import { useThemeStore } from '../stores/themeStore'
 import { useWarehouseStore } from '../stores/warehouseStore'
@@ -41,13 +42,15 @@ type DiscountCardItem = {
   product: Product
 }
 
-/** Tải ảnh SP public URL → base64 để embed HTML/PDF */
+/** Tải ảnh SP (ảnh nhỏ, thiếu thì ảnh gốc) → base64 để embed HTML/PDF */
 async function fetchImageAsBase64(url: string, uniqueKey: string): Promise<string | null> {
   try {
-    const result = await FileSystem.downloadAsync(
-      url,
-      FileSystem.cacheDirectory + 'discount_thumb_' + uniqueKey + '.jpg',
-    )
+    const target = FileSystem.cacheDirectory + 'discount_thumb_' + uniqueKey + '.jpg'
+    const thumb = thumbnailUrl(url)
+    let result = thumb ? await FileSystem.downloadAsync(thumb, target) : null
+    // downloadAsync không throw khi 404 — phải xem status.
+    if (result?.status !== 200) result = await FileSystem.downloadAsync(url, target)
+    if (result.status !== 200) return null
     const base64 = await FileSystem.readAsStringAsync(result.uri, {
       encoding: FileSystem.EncodingType.Base64,
     })
@@ -512,12 +515,7 @@ export default function DiscountScreen() {
                 activeOpacity={0.85}
                 onPress={() => setZoomImageUrl(product.image_url ?? null)}
               >
-                <Image
-                  source={{ uri: product.image_url }}
-                  style={styles.cardImage}
-                  contentFit="cover"
-                  cachePolicy="disk"
-                />
+                <ProductImage uri={product.image_url} style={styles.cardImage} />
               </TouchableOpacity>
             ) : (
               <View
@@ -572,12 +570,7 @@ export default function DiscountScreen() {
         }}
       >
         {item.image_url ? (
-          <Image
-            source={{ uri: item.image_url }}
-            style={styles.addProductThumb}
-            contentFit="cover"
-            cachePolicy="disk"
-          />
+          <ProductImage uri={item.image_url} style={styles.addProductThumb} />
         ) : (
           <View
             style={[

@@ -9,7 +9,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { Image } from 'expo-image'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native'
 import { useThemeStore } from '../stores/themeStore'
@@ -18,6 +17,7 @@ import { useWarehouseStore } from '../stores/warehouseStore'
 import { useCanWrite } from '../stores/authStore'
 import FilterModal, { formatFilterSummary, type FilterMode } from '../components/FilterModal'
 import ImageViewerModal from '../components/ImageViewerModal'
+import ProductImage from '../components/ProductImage'
 import { formatExpiryDate, getExpiryStatus, InventoryEntry, Location, Product, Zone } from '../types'
 import { supabase } from '../lib/supabase'
 import { normalizeText } from '../utils/textUtils'
@@ -666,12 +666,7 @@ export default function NotificationsScreen() {
                     activeOpacity={0.85}
                     onPress={() => setZoomImageUrl(item.image_url)}
                   >
-                    <Image
-                      source={{ uri: item.image_url }}
-                      style={styles.cardThumb}
-                      contentFit="cover"
-                      cachePolicy="disk"
-                    />
+                    <ProductImage uri={item.image_url} style={styles.cardThumb} />
                   </TouchableOpacity>
                 ) : (
                   <View
