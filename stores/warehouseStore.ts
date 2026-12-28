@@ -45,6 +45,10 @@ function shareLoad(key: string, load: () => Promise<{ error: string | null }>) {
   return started
 }
 
+/** Purchase list writes still running, so a repeated tap joins them instead of writing twice. */
+let openingDraftLists: Promise<OrderList[] | null> | null = null
+const addingToOrderList = new Map<string, Promise<AddToOrderResult>>()
+
 /** Chỉ kết quả của lần fetch mới nhất được ghi vào store. */
 let productsFetchSeq = 0
 let productsScreenFetchSeq = 0
@@ -263,6 +267,8 @@ type WarehouseStore = {
   ) => Promise<MoveLotResult>
   /** Draft purchase lists, oldest first; null when they could not be read. */
   findDraftOrderLists: () => Promise<OrderList[] | null>
+  /** The draft purchase lists, making one when there is none; null on failure. */
+  openDraftOrderLists: () => Promise<OrderList[] | null>
   /** Adds one box of a product unless the list already has it. */
   addProductToOrderList: (listId: string, productId: string, productName: string) => Promise<AddToOrderResult>
   /** B1 Products — full hoặc theo location; ghi productsScreenEntries */
@@ -1152,23 +1158,45 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     return error ? null : ((data ?? []) as OrderList[])
   },
 
-  addProductToOrderList: async (listId, productId, productName) => {
-    const { data, error } = await supabase
-      .from('order_items')
-      .select('id')
-      .eq('order_list_id', listId)
-      .eq('product_id', productId)
-      .limit(1)
-    if (error) return 'error'
-    if (data && data.length > 0) return 'exists'
-    const item = await get().addOrderItem({
-      order_list_id: listId,
-      product_id: productId,
-      product_name: productName,
-      quantity_boxes: 1,
-      is_manual: false,
+  openDraftOrderLists: () => {
+    // Shared by all products: two cards tapped in a row must not make two lists.
+    openingDraftLists ??= (async () => {
+      const lists = await get().findDraftOrderLists()
+      if (!lists || lists.length > 0) return lists
+      const created = await get().createOrderList('')
+      return created ? [created] : null
+    })().finally(() => {
+      openingDraftLists = null
     })
-    return item ? 'added' : 'error'
+    return openingDraftLists
+  },
+
+  addProductToOrderList: (listId, productId, productName) => {
+    const key = `${listId}:${productId}`
+    const running = addingToOrderList.get(key)
+    if (running) return running
+    const started = (async (): Promise<AddToOrderResult> => {
+      const { data, error } = await supabase
+        .from('order_items')
+        .select('id')
+        .eq('order_list_id', listId)
+        .eq('product_id', productId)
+        .limit(1)
+      if (error) return 'error'
+      if (data && data.length > 0) return 'exists'
+      const item = await get().addOrderItem({
+        order_list_id: listId,
+        product_id: productId,
+        product_name: productName,
+        quantity_boxes: 1,
+        is_manual: false,
+      })
+      return item ? 'added' : 'error'
+    })().finally(() => {
+      addingToOrderList.delete(key)
+    })
+    addingToOrderList.set(key, started)
+    return started
   },
 
   fetchExpiryEntries: () => shareLoad('expiryLots', async () => {

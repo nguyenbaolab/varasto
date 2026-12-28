@@ -16,6 +16,8 @@ type Props = {
   canWrite: boolean
   onOpenProduct: (productId: string) => void
   onAddToPurchaseList: (card: LowStockCard) => void
+  /** Products whose add is still running. */
+  addingIds: ReadonlySet<string>
   onDiscontinue: (productId: string) => void
 }
 
@@ -31,6 +33,7 @@ export default function LowStockList(props: Props) {
   return (
     <FlatList
       data={props.cards}
+      extraData={props.addingIds}
       keyExtractor={(card) => card.productId}
       initialNumToRender={8}
       maxToRenderPerBatch={8}
@@ -57,6 +60,7 @@ export default function LowStockList(props: Props) {
           low_warning_boxes: item.lowWarningBoxes,
           low_critical_boxes: 1,
         })
+        const adding = props.addingIds.has(item.productId)
         return (
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <TouchableOpacity style={styles.titleRow} onPress={() => props.onOpenProduct(item.productId)}>
@@ -71,8 +75,13 @@ export default function LowStockList(props: Props) {
             {props.canWrite ? (
               <View style={styles.actions}>
                 <TouchableOpacity
-                  style={[styles.action, { backgroundColor: colors.bg, borderColor: colors.border }]}
+                  style={[
+                    styles.action,
+                    { backgroundColor: colors.bg, borderColor: colors.border },
+                    adding && styles.busy,
+                  ]}
                   onPress={() => props.onAddToPurchaseList(item)}
+                  disabled={adding}
                 >
                   <Text style={[styles.actionText, { color: colors.text }]}>Thêm vào danh sách nhập</Text>
                 </TouchableOpacity>
@@ -105,4 +114,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   action: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
   actionText: { fontSize: 13, fontWeight: '600' },
+  busy: { opacity: 0.4 },
 })

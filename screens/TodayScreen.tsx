@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -40,6 +40,7 @@ import {
 } from '../utils/expiryCountUtils'
 import { addDaysISO, isAlertStatus, newerProduct, todayISO } from '../utils/lotStatus'
 import { qtyUnitForLocationType } from '../utils/qtyUnitUtils'
+import { runExclusive } from '../utils/runExclusive'
 import { isSnoozed, lotSignature } from '../utils/snooze'
 import { normalizeText } from '../utils/textUtils'
 import type { TodayActionId } from '../utils/todayActions'
@@ -120,6 +121,9 @@ export default function TodayScreen() {
   const [discountTarget, setDiscountTarget] = useState<DiscountTarget | null>(null)
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null)
   const [listChoice, setListChoice] = useState<{ card: LowStockCard; lists: OrderList[] } | null>(null)
+  /** Products being added to the purchase list; their button stays locked meanwhile. */
+  const addingRef = useRef(new Set<string>())
+  const [addingIds, setAddingIds] = useState<ReadonlySet<string>>(() => new Set())
 
   useEffect(() => {
     void loadLevels()
@@ -366,18 +370,23 @@ export default function TodayScreen() {
 
   /** Uses the draft purchase list; asks which when there are several, makes one when there is none. */
   async function addToPurchaseList(card: LowStockCard) {
-    const store = useWarehouseStore.getState()
-    const lists = await store.findDraftOrderLists()
-    if (lists && lists.length > 1) {
-      setListChoice({ card, lists })
-      return
-    }
-    const list = lists?.[0] ?? (lists ? await store.createOrderList('') : null)
-    if (!list) {
+    const lists = await useWarehouseStore.getState().openDraftOrderLists()
+    if (!lists) {
       Alert.alert('Lỗi', 'Không mở được danh sách nhập. Thử lại.')
       return
     }
-    await addToList(list, card)
+    if (lists.length > 1) {
+      setListChoice({ card, lists })
+      return
+    }
+    await addToList(lists[0], card)
+  }
+
+  /** One add at a time per product; a tap while it runs does nothing. */
+  function addOnce(productId: string, task: () => Promise<void>) {
+    void runExclusive(addingRef.current, productId, task, setAddingIds).catch(() => {
+      Alert.alert('Lỗi', 'Không thêm được vào danh sách nhập. Thử lại.')
+    })
   }
 
   function discontinue(productId: string) {
@@ -544,7 +553,8 @@ export default function TodayScreen() {
             )}
             canWrite={canWrite}
             onOpenProduct={openProduct}
-            onAddToPurchaseList={(card) => void addToPurchaseList(card)}
+            onAddToPurchaseList={(card) => addOnce(card.productId, () => addToPurchaseList(card))}
+            addingIds={addingIds}
             onDiscontinue={discontinue}
           />
         )}
@@ -583,7 +593,7 @@ export default function TodayScreen() {
               <TouchableOpacity
                 key={list.id}
                 style={[styles.choiceRow, { borderColor: colors.border }]}
-                onPress={() => void addToList(list, listChoice.card)}
+                onPress={() => addOnce(listChoice.card.productId, () => addToList(list, listChoice.card))}
               >
                 <Text style={{ color: colors.text }}>{list.title}</Text>
               </TouchableOpacity>
