@@ -12,7 +12,7 @@ Tài liệu kỹ thuật cho Cursor (và dev) khi đọc/ghi code. Business đ�
 - **React Navigation** — Bottom Tabs + Native Stack
 - **expo-camera** — `CameraView`, quét barcode
 - **expo-image** — `Image` với `cachePolicy="disk"` (thumbnail list; KI-080 / B6)
-- **expo-notifications** — F35 local scheduled (daily/weekly/monthly expiry alerts)
+- **expo-notifications** — F35 local scheduled (one dated expiry reminder per day, `docs/EXPIRY.md`)
 - **expo-print** — D4 xuất PDF (`printToFileAsync`) trên DiscountScreen
 - **expo-sharing** — D4 Share sheet sau xuất PDF (`shareAsync`)
 - **expo-file-system** — upload ảnh SP (`legacy`); D4 tải ảnh → base64 embed PDF
@@ -257,13 +257,7 @@ README.md
 
 **Config shared:** bảng `app_settings` (1 row) — `notification_enabled`, `notification_time` (`HH:MM`). RLS: mọi authenticated đọc; admin+ update.
 
-**Code:** `lib/notifications.ts` (`setupNotificationHandler`, `requestNotificationPermission`, `scheduleAllNotifications`, `cancelAllNotifications`, `bootstrapExpiryNotifications`); `utils/expiryCountUtils.ts` — `countExpiringEntriesExactDay` / `getExpiringEntriesExactDay` (0–3), `countExpiringEntries` / `getExpiringEntriesRange` (7/30 + exclude), `ExpiringEntryItem`, `buildScheduleExpiryCounts`.
-
-**Daily body:** 4 mốc exact-day (Hôm nay / 1 / 2 / 3 ngày tới), join `\n`, bỏ mốc count=0; title «… — Hết hạn». **Weekly / Monthly:** range; title «… — Hết hạn tuần/tháng». **3 identifier riêng** — schedule độc lập cùng giờ (không gộp khi trùng ngày).
-
-**UI:** `ExpiryAlertScreen` — note + admin Switch + HH:MM; **6 section collapsible** (entries không trùng: tuần loại 4 mốc, tháng loại tuần+4 mốc); card ảnh 48×48 + zone/tầng/qty/hạn/badge; tap → `ProductDetail`.
-
-**Bootstrap:** sau login → permission (denied = im lặng) → `buildScheduleExpiryCounts` → schedule 3 loại. Logout → cancel all.
+**Since 2026-12-28** (rules in `docs/EXPIRY.md`): `utils/lotStatus.ts` (status of a lot), `utils/expiryCountUtils.ts` (lists and counts), `utils/expiryReminders.ts` (plans one dated notification per day, 30 days), `lib/notifications.ts` (permission, schedule, cancel, bootstrap, refresh after writes), `utils/dataWrites.ts` (detects writes through the Supabase client), `utils/pickingOrder.ts`, `components/ExpiryDateField.tsx`.
 
 **Limitation:** KI-062 — nội dung tĩnh đến lần mở app tiếp theo.
 

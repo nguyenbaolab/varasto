@@ -396,6 +396,7 @@
 - **Mô tả:** Local scheduled notification nội dung được tính khi mở app. Nếu không ai mở app, notification ngày tiếp theo vẫn hiện số liệu cũ. App nội bộ mở hàng ngày nên impact thấp.
 - **Hướng nâng cấp:** Server push qua FCM/APNs + Supabase Edge Function — tính realtime trên server, gửi push chính xác.
 - **Trạng thái:** Accepted — defer server push
+- **Update 2026-12-28:** each day now has its own dated content for 30 days, rebuilt after saves and on return (`docs/EXPIRY.md`). What remains: changes made on other phones are unknown until this phone opens the app.
 - **Tham chiếu:** F35, DECISIONS F35
 
 ---

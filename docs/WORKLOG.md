@@ -4,6 +4,16 @@ Nhật ký thay đổi có ý nghĩa (DEV ghi sau mỗi task theo `docs/project/
 
 ---
 
+## [2026-12-28] — feat: one expiry rule, reminders, picking order, date input
+
+- One lot status rule on the phone's calendar day; empty, archived and opted-out lots are left out of every warning and count (`docs/EXPIRY.md`)
+- Reminders are dated notifications for the next 30 days, rebuilt after changes; they now survive the idle logout
+- Picking ticks the earliest lot that is not overdue and asks before taking an overdue one
+- Expiry dates can be typed or picked from a JavaScript calendar; emptying the field now clears the date
+- No schema change and no new native module; checked with tests and a web export against a local fake backend, not on a phone
+
+---
+
 ## [2026-12-28] — perf: image thumbnails, lot paging, startup loads
 
 - Every upload also stores a thumbnail under `thumbs/` (name carries the image version); lists and grids use `ProductImage` (expo-image, memory + disk cache, falls back to the original)

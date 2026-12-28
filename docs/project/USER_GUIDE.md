@@ -61,8 +61,14 @@ Cài đặt: tải file APK (Android) do người phụ trách gửi, hoặc ch�
 
 - **2 tab con:** Sắp hết hạn / Sắp hết hàng.
 - **Lọc theo kho:** dropdown đầu màn hình — chọn kho hoặc "Tất cả kho".
-- **Sắp hết hạn:** card sản phẩm sắp hết hạn; toggle **Đã giảm giá** theo lô; card đã hết hạn hiện đỏ nhạt + nhãn "Hết hạn rồi"; bấm card → chi tiết SP. Tab có checkbox lọc Hết hạn / Sắp hết hạn.
+- **Sắp hết hạn:** card sản phẩm sắp hết hạn; toggle **Đã giảm giá** theo lô; card đã hết hạn hiện đỏ nhạt; bấm card → chi tiết SP. Tab có checkbox lọc Quá hạn / Hôm nay / Sắp hết hạn (đếm theo lô; lô 0 thùng và sản phẩm tắt cảnh báo không tính).
 - **Sắp hết hàng:** card sản phẩm tồn thấp; nút **Thêm vào danh sách nhập** (→ tab Đặt hàng) và **Không nhập nữa** (→ đánh dấu `is_discontinued`).
+
+---
+
+**Lấy hàng:** app tick sẵn lô còn hàng có hạn sớm nhất chưa quá hạn (đổi được); chọn lô quá hạn thì app hỏi lại.
+
+**Nhập hạn:** gõ `DD/MM/YYYY` hoặc `MM/YYYY`, hoặc bấm 📅 để chọn trên lịch.
 
 ---
 
@@ -87,7 +93,8 @@ Tham chiếu chính xác bảng hex: **REQUIREMENTS.md §5**. Tóm tắt:
 |-----|-----------|-----|------------------|
 | Hết hàng / Còn rất ít | 0–1 thùng | Đỏ | `#EF4444` |
 | Sắp hết hàng | ≤ `low_warning_boxes` | Vàng | `#FACC15` |
-| Hết hạn | đã hết hạn | Đỏ | `#EF4444` |
+| Quá hạn | hạn trước hôm nay | Đỏ | `#EF4444` |
+| Hết hạn hôm nay | hạn đúng hôm nay | Cam | `#EA580C` |
 | Sắp hết hạn | ≤ `warning_days` | Vàng | `#FACC15` |
 | Bình thường | không thuộc các mức trên | Xanh | `#22C55E` |
 
