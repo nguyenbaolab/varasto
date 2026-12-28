@@ -69,6 +69,7 @@ export default function ProductsScreen() {
     pickingLists,
     pickingListItems,
     fetchProducts,
+    ensureProducts,
     fetchProductsPage,
     fetchProductsScreenEntries,
     fetchCategories,
@@ -92,6 +93,7 @@ export default function ProductsScreen() {
       pickingLists: s.pickingLists,
       pickingListItems: s.pickingListItems,
       fetchProducts: s.fetchProducts,
+      ensureProducts: s.ensureProducts,
       fetchProductsPage: s.fetchProductsPage,
       fetchProductsScreenEntries: s.fetchProductsScreenEntries,
       fetchCategories: s.fetchCategories,
@@ -181,10 +183,10 @@ export default function ProductsScreen() {
     if (showArchived) return
     const { shouldRefetch, markFetched } = useWarehouseStore.getState()
     if (!shouldRefetch('productsCatalog', FOCUS_FETCH_TTL_MS)) return
-    void fetchProducts().then(({ error }) => {
+    void ensureProducts().then(({ error }) => {
       if (!error) markFetched('productsCatalog')
     })
-  }, [fetchProducts, showArchived])
+  }, [ensureProducts, showArchived])
 
   // All locations — nguồn duy nhất (đơn vị theo type + FilterModal); B10 gộp #1+#2
   useEffect(() => {

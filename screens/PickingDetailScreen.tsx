@@ -65,7 +65,7 @@ export default function PickingDetailScreen() {
     inventoryEntries,
     pickingLists,
     pickingListItems,
-    fetchProducts,
+    ensureProducts,
     fetchAllInventoryEntries,
     fetchPickingLists,
     addPickingItem,
@@ -127,7 +127,7 @@ export default function PickingDetailScreen() {
           }
         }
 
-        await Promise.all([fetchPickingLists(), fetchProducts(), fetchAllInventoryEntries()])
+        await Promise.all([fetchPickingLists(), ensureProducts(), fetchAllInventoryEntries()])
         if (!cancelled) {
           setWarehouseLocations(whLocs)
           setWarehouseZoneIds(zoneIdSet)
@@ -137,7 +137,7 @@ export default function PickingDetailScreen() {
       return () => {
         cancelled = true
       }
-    }, [fetchPickingLists, fetchProducts, fetchAllInventoryEntries]),
+    }, [fetchPickingLists, ensureProducts, fetchAllInventoryEntries]),
   )
 
   const pickingList = useMemo(

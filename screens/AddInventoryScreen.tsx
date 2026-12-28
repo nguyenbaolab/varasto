@@ -84,7 +84,7 @@ export default function AddInventoryScreen() {
   const {
     products,
     zones,
-    fetchProducts,
+    ensureProducts,
     fetchLocations,
     fetchCategories,
     productCategoriesL1,
@@ -233,13 +233,13 @@ export default function AddInventoryScreen() {
 
   useEffect(() => {
     fetchLocations()
-    // Không gọi fetchProducts() mỗi lần mount: request async có thể hoàn thành
+    // Không tải lại mỗi lần mount: request async có thể hoàn thành
     // SAU addProduct và ghi đè store → mất SP mới trên tab Sản phẩm (KI-005).
     // Chỉ fetch khi store chưa có danh sách (edge: vào thẳng màn này).
     if (useWarehouseStore.getState().products.length === 0) {
-      void fetchProducts()
+      void ensureProducts()
     }
-  }, [fetchLocations, fetchProducts])
+  }, [fetchLocations, ensureProducts])
 
   const filteredProducts = useMemo(() => {
     const query = normalizeText(searchQuery.trim())

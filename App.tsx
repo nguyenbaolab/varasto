@@ -349,6 +349,7 @@ export default function App() {
       void cancelAllNotifications()
       setDataReady(false)
       setBootstrapDone(false)
+      useWarehouseStore.getState().resetLoadCache()
       bootstrapFetchStartedRef.current = false
       warmCacheStartedRef.current = false
       return
@@ -426,13 +427,14 @@ export default function App() {
       .then(() => store.markFetched('pickingList'))
       .catch((err) => warn('pickingList', err))
 
+    // Danh sách sản phẩm đã tải lúc splash: ensureProducts không tải lại.
     void store
-      .fetchProducts()
+      .ensureProducts()
       .then(async (products) => markIfOk('discountScreen', products, await store.fetchDiscountedEntries()))
       .catch((err) => warn('discountScreen', err))
 
     void Promise.all([
-      store.fetchProducts(),
+      store.ensureProducts(),
       store.fetchExpiryEntries(),
       store.fetchLowStockEntries(),
     ])
@@ -440,15 +442,15 @@ export default function App() {
       .catch((err) => warn('notificationsScreen', err))
 
     void store
-      .fetchProducts()
+      .ensureProducts()
       .then(() => store.fetchInternalNoteFolders())
       .then(() => store.fetchInternalNotes())
       .then(() => store.markFetched('internalNotesScreen'))
       .catch((err) => warn('internalNotesScreen', err))
 
+    // "Không nhập nữa" tự tải khi mở màn; ở đây chỉ cần số liệu cho Cài đặt.
     void store
-      .refreshDiscontinuedContext()
-      .then(() => store.fetchInternalNotes())
+      .fetchInternalNotes()
       .then(() => {
         if (useWarehouseStore.getState().productCategoriesL1.length === 0) {
           return store.fetchCategories()

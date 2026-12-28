@@ -48,7 +48,7 @@ export default function InternalNotesScreen() {
     products,
     fetchInternalNotes,
     fetchInternalNoteFolders,
-    fetchProducts,
+    ensureProducts,
     addInternalNote,
     updateInternalNote,
     deleteInternalNote,
@@ -62,7 +62,7 @@ export default function InternalNotesScreen() {
       products: s.products,
       fetchInternalNotes: s.fetchInternalNotes,
       fetchInternalNoteFolders: s.fetchInternalNoteFolders,
-      fetchProducts: s.fetchProducts,
+      ensureProducts: s.ensureProducts,
       addInternalNote: s.addInternalNote,
       updateInternalNote: s.updateInternalNote,
       deleteInternalNote: s.deleteInternalNote,
@@ -110,7 +110,7 @@ export default function InternalNotesScreen() {
       let cancelled = false
       void (async () => {
         setLoading(true)
-        const products = await fetchProducts()
+        const products = await ensureProducts()
         await fetchInternalNoteFolders()
         await fetchInternalNotes()
         if (!products.error) markFetched(TTL_INTERNAL_NOTES_SCREEN)
@@ -119,7 +119,7 @@ export default function InternalNotesScreen() {
       return () => {
         cancelled = true
       }
-    }, [fetchInternalNoteFolders, fetchInternalNotes, fetchProducts]),
+    }, [fetchInternalNoteFolders, fetchInternalNotes, ensureProducts]),
   )
 
   const defaultFolder = useMemo(

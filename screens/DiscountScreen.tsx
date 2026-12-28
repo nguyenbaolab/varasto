@@ -68,7 +68,7 @@ export default function DiscountScreen() {
     inventoryEntries,
     discountedEntries,
     products,
-    fetchProducts,
+    ensureProducts,
     fetchDiscountedEntries,
     fetchProductLots,
     fetchInventoryByZone,
@@ -192,7 +192,7 @@ export default function DiscountScreen() {
       let cancelled = false
       void (async () => {
         setLoading(true)
-        const products = await fetchProducts()
+        const products = await ensureProducts()
         const discounted = await fetchDiscountedEntries()
         if (!products.error && !discounted.error) markFetched(TTL_DISCOUNT_SCREEN)
         if (!cancelled) setLoading(false)
@@ -201,7 +201,7 @@ export default function DiscountScreen() {
       return () => {
         cancelled = true
       }
-    }, [fetchDiscountedEntries, fetchProducts]),
+    }, [fetchDiscountedEntries, ensureProducts]),
   )
 
   useEffect(() => {

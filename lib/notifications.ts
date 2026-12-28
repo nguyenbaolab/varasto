@@ -1,7 +1,7 @@
 import { Platform } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { supabase } from './supabase'
-import { fetchAllRows } from '../utils/fetchAllRows'
+import { useWarehouseStore } from '../stores/warehouseStore'
 import {
   buildScheduleExpiryCounts,
   formatWhMarketLabel,
@@ -194,13 +194,11 @@ export async function bootstrapExpiryNotifications(): Promise<void> {
       return
     }
 
-    const [entriesRes, productsRes, locationsRes, zonesRes] = await Promise.all([
-      fetchAllRows<InventoryEntry>((countOption) =>
-        supabase.from('inventory_entries').select('*', countOption),
-      ),
-      fetchAllRows<Product>((countOption) =>
-        supabase.from('products').select('*', countOption).eq('is_archived', false),
-      ),
+    // Dùng chung danh sách sản phẩm và lô có hạn với app — không tải thêm bản riêng.
+    const store = useWarehouseStore.getState()
+    const [productsRes, entriesRes, locationsRes, zonesRes] = await Promise.all([
+      store.ensureProducts(),
+      store.fetchExpiryEntries(),
       supabase.from('locations').select('*'),
       supabase.from('zones').select('*'),
     ])
@@ -213,9 +211,10 @@ export async function bootstrapExpiryNotifications(): Promise<void> {
       return
     }
 
+    const { expiryEntries, products } = useWarehouseStore.getState()
     const counts = buildScheduleExpiryCounts(
-      entriesRes.data ?? [],
-      productsRes.data ?? [],
+      expiryEntries,
+      products,
       (locationsRes.data ?? []) as Location[],
       (zonesRes.data ?? []) as Zone[],
     )

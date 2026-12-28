@@ -41,7 +41,7 @@ export default function OrderDetailScreen() {
     products,
     orderLists,
     orderItems,
-    fetchProducts,
+    ensureProducts,
     fetchOrderLists,
     addOrderItem,
     updateOrderItem,
@@ -56,7 +56,7 @@ export default function OrderDetailScreen() {
       products: s.products,
       orderLists: s.orderLists,
       orderItems: s.orderItems,
-      fetchProducts: s.fetchProducts,
+      ensureProducts: s.ensureProducts,
       fetchOrderLists: s.fetchOrderLists,
       addOrderItem: s.addOrderItem,
       updateOrderItem: s.updateOrderItem,
@@ -84,9 +84,9 @@ export default function OrderDetailScreen() {
   const listScrollRef = useRef<ScrollView>(null)
 
   useEffect(() => {
-    void fetchProducts()
+    void ensureProducts()
     void fetchOrderLists()
-  }, [fetchProducts, fetchOrderLists])
+  }, [ensureProducts, fetchOrderLists])
 
   const orderList = useMemo(
     () => orderLists.find((list) => list.id === orderListId) ?? null,

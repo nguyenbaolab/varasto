@@ -14,6 +14,7 @@ import { useShallow } from 'zustand/react/shallow'
 import SimplePieChart, { PieSlice } from '../components/SimplePieChart'
 import FilterModal, { formatFilterSummary, type FilterMode } from '../components/FilterModal'
 import { useThemeStore } from '../stores/themeStore'
+import { useRealtimeRefresh } from '../lib/useRealtimeRefresh'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { Location, Zone } from '../types'
 import { computeDashboardStats } from '../utils/dashboardStats'
@@ -24,7 +25,7 @@ const COLOR_WARN = '#FACC15'
 const COLOR_DANGER = '#EF4444'
 const COLOR_NEUTRAL = '#9CA3AF'
 const FOCUS_FETCH_TTL_MS = 30_000
-const REALTIME_DEBOUNCE_MS = 2_000
+const REALTIME_TABLES = ['products', 'inventory_entries'] as const
 
 type PieMode = 'stock' | 'expiry'
 
@@ -70,7 +71,6 @@ export default function DashboardScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false)
 
   const lastFetchedAt = useRef(0)
-  const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** KI-092 — đếm refreshData chồng nhau; chỉ tắt spinner khi về 0 */
   const inFlightRefreshCountRef = useRef(0)
   const refreshDataRef = useRef<
@@ -267,11 +267,17 @@ export default function DashboardScreen() {
     refreshDataRef.current = refreshData
   }, [refreshData])
 
+  // Chỉ tải lại khi màn đang mở; thay đổi đến lúc ở màn khác được áp khi quay lại.
+  const markRealtimeLoaded = useRealtimeRefresh('dashboard-realtime', REALTIME_TABLES, () => {
+    void refreshDataRef.current?.('realtime')
+  })
+
   useFocusEffect(
     useCallback(() => {
       if (Date.now() - lastFetchedAt.current <= FOCUS_FETCH_TTL_MS) return
+      markRealtimeLoaded()
       void refreshData('manual')
-    }, [refreshData]),
+    }, [refreshData, markRealtimeLoaded]),
   )
 
   useEffect(() => {
@@ -321,30 +327,6 @@ export default function DashboardScreen() {
     if (zonesForFilterLoc.length === 0) return
     void Promise.all(zonesForFilterLoc.map((z) => fetchInventoryByZone(z.id)))
   }, [filterLocationId, zonesForFilterLoc, fetchAllInventoryEntries, fetchInventoryByZone])
-
-  useEffect(() => {
-    const scheduleRefresh = () => {
-      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
-      realtimeDebounceRef.current = setTimeout(() => {
-        realtimeDebounceRef.current = null
-        void refreshDataRef.current?.('realtime')
-      }, REALTIME_DEBOUNCE_MS)
-    }
-
-    const channel = supabase
-      .channel(`dashboard-realtime-${Date.now()}`, {
-        config: { private: true },
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_entries' }, scheduleRefresh)
-      .subscribe()
-
-    return () => {
-      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
-      realtimeDebounceRef.current = null
-      void supabase.removeChannel(channel)
-    }
-  }, [])
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { View, Text, StyleSheet, TouchableOpacity, Platform, Switch, ScrollView, Alert } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useShallow } from 'zustand/react/shallow'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useThemeStore } from '../stores/themeStore'
+import { useRealtimeRefresh } from '../lib/useRealtimeRefresh'
 import { useWarningStore } from '../stores/warningStore'
 import { supabase } from '../lib/supabase'
 import { useIsAdmin } from '../stores/authStore'
@@ -21,6 +22,8 @@ const TTL_SETTINGS_SUBTITLES = 'settingsSubtitles'
 const TTL_SETTINGS_MAIN = 'settingsMain'
 const FOCUS_FETCH_TTL_MS = 30_000
 
+const REALTIME_TABLES = ['products'] as const
+
 export default function SettingsScreen() {
   const navigation = useNavigation<any>()
   const {
@@ -31,7 +34,6 @@ export default function SettingsScreen() {
     productCategoriesL1,
     productCategoriesL2,
     internalNotes,
-    refreshDiscontinuedContext,
     fetchDiscontinuedProducts,
     fetchLatestAuditEntry,
     fetchInternalNotes,
@@ -54,8 +56,6 @@ export default function SettingsScreen() {
 
   const [biometricAvailable, setBiometricAvailable] = useState(false)
   const [biometricEnabled, setBiometricEnabled] = useState(false)
-  const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const REALTIME_DEBOUNCE_MS = 2_000
 
   const latestAuditEntry = useWarehouseStore((s) => s.latestAuditEntry)
 
@@ -110,6 +110,10 @@ export default function SettingsScreen() {
     void fetchLocations()
   }, [loadTheme, fetchLocations])
 
+  const markRealtimeLoaded = useRealtimeRefresh('settings-discontinued', REALTIME_TABLES, () => {
+    void fetchDiscontinuedProducts()
+  })
+
   useFocusEffect(
     useCallback(() => {
       const { shouldRefetch, markFetched, fetchSettingsSubtitles } = useWarehouseStore.getState()
@@ -131,9 +135,11 @@ export default function SettingsScreen() {
 
       // Nhóm B — discontinued / notes / categories / audit
       if (!shouldRefetch(TTL_SETTINGS_MAIN, FOCUS_FETCH_TTL_MS)) return
+      markRealtimeLoaded()
 
       void (async () => {
-        await refreshDiscontinuedContext()
+        // Cài đặt chỉ cần danh sách "không nhập nữa", không cần lô theo ô.
+        await fetchDiscontinuedProducts()
         await fetchInternalNotes()
         if (productCategoriesL1.length === 0 && productCategoriesL2.length === 0) {
           await fetchCategories()
@@ -142,7 +148,8 @@ export default function SettingsScreen() {
         markFetched(TTL_SETTINGS_MAIN)
       })()
     }, [
-      refreshDiscontinuedContext,
+      fetchDiscontinuedProducts,
+      markRealtimeLoaded,
       fetchInternalNotes,
       refreshBiometric,
       fetchCategories,
@@ -151,39 +158,6 @@ export default function SettingsScreen() {
       productCategoriesL2.length,
     ])
   )
-
-  useEffect(() => {
-    // Realtime: chỉ products discontinued — không refetch inventory (tránh đụng form đang nhập)
-    const scheduleRefreshDiscontinued = () => {
-      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
-      realtimeDebounceRef.current = setTimeout(() => {
-        realtimeDebounceRef.current = null
-        void fetchDiscontinuedProducts()
-      }, REALTIME_DEBOUNCE_MS)
-    }
-
-    const channel = supabase
-      .channel(`settings-discontinued-${Date.now()}`, {
-        config: { private: true }, // SEC-08: yêu cầu authenticated token
-      })
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'products' },
-        scheduleRefreshDiscontinued
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'inventory_entries' },
-        scheduleRefreshDiscontinued
-      )
-      .subscribe()
-
-    return () => {
-      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
-      realtimeDebounceRef.current = null
-      void supabase.removeChannel(channel)
-    }
-  }, [fetchDiscontinuedProducts])
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>

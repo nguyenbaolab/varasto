@@ -102,7 +102,7 @@ export default function NotificationsScreen() {
     products,
     expiryEntries,
     lowStockEntries,
-    fetchProducts,
+    ensureProducts,
     fetchExpiryEntries,
     fetchLowStockEntries,
     fetchInventoryByZone,
@@ -172,8 +172,8 @@ export default function NotificationsScreen() {
   ])
 
   useEffect(() => {
-    fetchProducts()
-  }, [fetchProducts])
+    void ensureProducts()
+  }, [ensureProducts])
 
   // Load mọi location để map zone → warehouse|market (không phụ thuộc filterMode)
   useEffect(() => {
@@ -235,8 +235,15 @@ export default function NotificationsScreen() {
     return () => { cancelled = true }
   }, [filterMode, filterLocations, filterLocationId])
 
+  // Bỏ chọn kho → tải lại toàn bộ. Lần mount đầu do useFocusEffect lo (không tải đôi).
+  const hadFilterLocationRef = useRef(false)
   useEffect(() => {
-    if (filterLocationId) return
+    if (filterLocationId) {
+      hadFilterLocationRef.current = true
+      return
+    }
+    if (!hadFilterLocationRef.current) return
+    hadFilterLocationRef.current = false
     void Promise.all([fetchExpiryEntries(), fetchLowStockEntries()])
   }, [filterLocationId, fetchExpiryEntries, fetchLowStockEntries])
 
@@ -917,7 +924,7 @@ export default function NotificationsScreen() {
       let cancelled = false
       void (async () => {
         const results = await Promise.all([
-          fetchProducts(),
+          ensureProducts(),
           fetchExpiryEntries(),
           fetchLowStockEntries(),
         ])
@@ -926,7 +933,7 @@ export default function NotificationsScreen() {
       return () => {
         cancelled = true
       }
-    }, [fetchProducts, fetchExpiryEntries, fetchLowStockEntries]),
+    }, [ensureProducts, fetchExpiryEntries, fetchLowStockEntries]),
   )
 
   return (

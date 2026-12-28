@@ -116,7 +116,7 @@ export default function MapScreen() {
     locations, selectedLocationId, zones, products, inventoryEntries, isLoading,
     appMode,
     fetchLocations,
-    fetchProducts,
+    ensureProducts,
     fetchInventoryByLocation,
     fetchZonesSilent,
     fetchInventoryByLocationSilent,
@@ -139,7 +139,7 @@ export default function MapScreen() {
       isLoading: s.isLoading,
       appMode: s.appMode,
       fetchLocations: s.fetchLocations,
-      fetchProducts: s.fetchProducts,
+      ensureProducts: s.ensureProducts,
       fetchInventoryByLocation: s.fetchInventoryByLocation,
       fetchZonesSilent: s.fetchZonesSilent,
       fetchInventoryByLocationSilent: s.fetchInventoryByLocationSilent,
@@ -238,7 +238,7 @@ export default function MapScreen() {
   useEffect(() => {
     loadTheme()
     fetchLocations()
-    fetchProducts()
+    ensureProducts()
   }, [])
 
   useEffect(() => {

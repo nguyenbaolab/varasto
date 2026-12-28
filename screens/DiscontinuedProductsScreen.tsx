@@ -11,13 +11,13 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useShallow } from 'zustand/react/shallow'
 import { useThemeStore } from '../stores/themeStore'
+import { useRealtimeRefresh } from '../lib/useRealtimeRefresh'
 import { useWarehouseStore } from '../stores/warehouseStore'
-import { supabase } from '../lib/supabase'
 import { Product } from '../types'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
 
 const FOCUS_FETCH_TTL_MS = 30_000
-const REALTIME_DEBOUNCE_MS = 2_000
+const REALTIME_TABLES = ['products', 'inventory_entries'] as const
 
 export default function DiscontinuedProductsScreen() {
   const navigation = useNavigation<any>()
@@ -54,7 +54,6 @@ export default function DiscontinuedProductsScreen() {
 
   // KI-039: TTL 30s
   const lastFetchRef = useRef(0)
-  const realtimeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     void fetchLocations()
@@ -63,6 +62,10 @@ export default function DiscontinuedProductsScreen() {
   useEffect(() => {
     if (selectedLocationId) void fetchZones(selectedLocationId)
   }, [selectedLocationId, fetchZones])
+
+  const markRealtimeLoaded = useRealtimeRefresh('discontinued-screen', REALTIME_TABLES, () => {
+    void refreshDiscontinuedContext()
+  })
 
   useFocusEffect(
     useCallback(() => {
@@ -73,6 +76,7 @@ export default function DiscontinuedProductsScreen() {
         return
       }
       lastFetchRef.current = now
+      markRealtimeLoaded()
 
       let cancelled = false
       setInitialBusy(true)
@@ -83,36 +87,8 @@ export default function DiscontinuedProductsScreen() {
       return () => {
         cancelled = true
       }
-    }, [refreshDiscontinuedContext])
+    }, [refreshDiscontinuedContext, markRealtimeLoaded])
   )
-
-  useEffect(() => {
-    const scheduleRefresh = () => {
-      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
-      realtimeDebounceRef.current = setTimeout(() => {
-        realtimeDebounceRef.current = null
-        void refreshDiscontinuedContext()
-      }, REALTIME_DEBOUNCE_MS)
-    }
-
-    const channel = supabase
-      .channel(`discontinued-screen-${Date.now()}`, {
-        config: { private: true }, // SEC-08: yêu cầu authenticated token
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, scheduleRefresh)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'inventory_entries' },
-        scheduleRefresh,
-      )
-      .subscribe()
-
-    return () => {
-      if (realtimeDebounceRef.current) clearTimeout(realtimeDebounceRef.current)
-      realtimeDebounceRef.current = null
-      void supabase.removeChannel(channel)
-    }
-  }, [refreshDiscontinuedContext])
 
   const productIdToTotalBoxes = useMemo(() => {
     const map = new Map<string, number>()

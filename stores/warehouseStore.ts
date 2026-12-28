@@ -27,6 +27,23 @@ import {
 /** KI-064 — chặn Realtime location-merge ghi đè khi đang fetch full inventory */
 let allInventoryFetchInFlight = false
 let allInventoryFetchSeq = 0
+/** Dữ liệu vừa tải trong khoảng này thì không tải lại khi một màn chỉ cần "có dữ liệu". */
+const PRODUCTS_FRESH_MS = 30_000
+let productsInFlight: Promise<{ error: string | null }> | null = null
+let productsLoadedAt = 0
+/** Các lượt tải đang chạy, để nơi gọi trùng dùng chung kết quả. */
+const sharedLoads = new Map<string, Promise<{ error: string | null }>>()
+
+function shareLoad(key: string, load: () => Promise<{ error: string | null }>) {
+  const running = sharedLoads.get(key)
+  if (running) return running
+  const started = load().finally(() => {
+    if (sharedLoads.get(key) === started) sharedLoads.delete(key)
+  })
+  sharedLoads.set(key, started)
+  return started
+}
+
 /** Chỉ kết quả của lần fetch mới nhất được ghi vào store. */
 let productsFetchSeq = 0
 let productsScreenFetchSeq = 0
@@ -142,7 +159,12 @@ type WarehouseStore = {
   fetchZones: (locationId: string) => Promise<void>
   /** Realtime / background — không bật isLoading (tránh unmount Map grid) */
   fetchZonesSilent: (locationId: string) => Promise<void>
+  /** Tải lại danh sách sản phẩm (mở app, sau khi sửa dữ liệu). */
   fetchProducts: () => Promise<{ error: string | null }>
+  /** Cho màn chỉ cần có danh sách: dùng lượt đang tải hoặc dữ liệu còn mới. */
+  ensureProducts: () => Promise<{ error: string | null }>
+  /** Đăng xuất: lần đăng nhập sau phải tải lại từ máy chủ. */
+  resetLoadCache: () => void
   /** KI-040 — ProductsScreen: search server-side + giảm payload (max 200) */
   fetchProductsPage: (params: {
     page: number
@@ -581,13 +603,35 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     if (data) set({ zones: data })
   },
 
-  fetchProducts: async () => {
+  fetchProducts: () => {
     const seq = ++productsFetchSeq
-    const { data, error } = await fetchAllRows<Product>((countOption) =>
-      supabase.from('products').select(PRODUCT_SELECT, countOption).eq('is_archived', false),
-    )
-    if (data && seq === productsFetchSeq) set({ products: data.sort(byName) })
-    return settleLoad('products', error)
+    const load = (async () => {
+      const { data, error } = await fetchAllRows<Product>((countOption) =>
+        supabase.from('products').select(PRODUCT_SELECT, countOption).eq('is_archived', false),
+      )
+      if (data && seq === productsFetchSeq) {
+        set({ products: data.sort(byName) })
+        productsLoadedAt = Date.now()
+      }
+      return settleLoad('products', error)
+    })().finally(() => {
+      if (productsInFlight === load) productsInFlight = null
+    })
+    productsInFlight = load
+    return load
+  },
+
+  ensureProducts: () => {
+    if (productsInFlight) return productsInFlight
+    if (Date.now() - productsLoadedAt < PRODUCTS_FRESH_MS) return Promise.resolve({ error: null })
+    return get().fetchProducts()
+  },
+
+  resetLoadCache: () => {
+    productsFetchSeq += 1
+    productsInFlight = null
+    productsLoadedAt = 0
+    sharedLoads.clear()
   },
 
   // KI-040 hybrid: search/archived/image trên DB (đủ mọi trang); zone/stock/special filter local ở ProductsScreen
@@ -931,7 +975,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     return settleLoad('productsScreenLots', error)
   },
 
-  fetchExpiryEntries: async () => {
+  fetchExpiryEntries: () => shareLoad('expiryLots', async () => {
     const { data, error } = await fetchLots(
       `
         id, product_id, zone_id, quantity_boxes,
@@ -948,9 +992,9 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     )
     if (data) set({ expiryEntries: data })
     return settleLoad('expiryLots', error)
-  },
+  }),
 
-  fetchLowStockEntries: async () => {
+  fetchLowStockEntries: () => shareLoad('lowStockLots', async () => {
     const { data, error } = await fetchLots(`
       id, product_id, zone_id, quantity_boxes, updated_at,
       product:products(
@@ -962,7 +1006,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     `)
     if (data) set({ lowStockEntries: data })
     return settleLoad('lowStockLots', error)
-  },
+  }),
 
   fetchProductLots: async (productId) => {
     try {
@@ -1604,9 +1648,22 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   refreshDiscontinuedContext: async () => {
-    const { fetchDiscontinuedProducts, fetchInventoryByZone, zones } = get()
+    const { fetchDiscontinuedProducts, zones } = get()
     await fetchDiscontinuedProducts()
-    await Promise.all(zones.map((z) => fetchInventoryByZone(z.id)))
+    if (zones.length === 0) return
+
+    // Một truy vấn cho mọi ô của kho, thay vì mỗi ô một truy vấn.
+    const zoneIds = zones.map((z) => z.id)
+    const { data, error } = await fetchLots(LOT_SELECT, (q) => q.in('zone_id', zoneIds))
+    settleLoad('zoneLots', error)
+    if (!data || allInventoryFetchInFlight) return
+    const zoneIdSet = new Set(zoneIds)
+    set((s) => ({
+      inventoryEntries: [
+        ...s.inventoryEntries.filter((entry) => !zoneIdSet.has(entry.zone_id)),
+        ...data,
+      ],
+    }))
   },
 
   fetchOrderLists: async () => {
