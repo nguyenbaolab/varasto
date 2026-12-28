@@ -2,8 +2,8 @@ import * as ImagePicker from 'expo-image-picker'
 import { ImageManipulator, SaveFormat, manipulateAsync } from 'expo-image-manipulator'
 import * as FileSystem from 'expo-file-system/legacy'
 import { supabase } from '../lib/supabase'
-
-const BUCKET = 'product-images'
+import { removeImageWithThumbnails, saveImageWithThumbnail } from './imageStorage'
+import { IMAGE_BUCKET, THUMB_QUALITY, THUMB_SIDE } from './thumbnails'
 const MAX_IMAGE_SIDE = 1200
 const JPEG_COMPRESS = 0.8
 
@@ -75,7 +75,9 @@ export async function pickImage(source: 'camera' | 'library'): Promise<string | 
   return cropped.uri
 }
 
-async function compressImage(uri: string): Promise<string> {
+async function compressImage(
+  uri: string,
+): Promise<{ uri: string; width: number; height: number }> {
   const loaded = await ImageManipulator.manipulate(uri).renderAsync()
   const { width, height } = loaded
 
@@ -92,74 +94,84 @@ async function compressImage(uri: string): Promise<string> {
     compress: JPEG_COMPRESS,
     format: SaveFormat.JPEG,
   })
-  return saved.uri
+  return { uri: saved.uri, width: saved.width, height: saved.height }
+}
+
+/** Shrinks the short side to THUMB_SIDE, so a square cell is always fully covered. */
+async function makeThumbnail(source: {
+  uri: string
+  width: number
+  height: number
+}): Promise<ArrayBuffer> {
+  let pipeline = ImageManipulator.manipulate(source.uri)
+  if (Math.min(source.width, source.height) > THUMB_SIDE) {
+    pipeline =
+      source.width <= source.height
+        ? pipeline.resize({ width: THUMB_SIDE })
+        : pipeline.resize({ height: THUMB_SIDE })
+  }
+  const image = await pipeline.renderAsync()
+  const saved = await image.saveAsync({ compress: THUMB_QUALITY, format: SaveFormat.JPEG })
+  return readUriAsUploadBuffer(saved.uri)
+}
+
+/** Compresses the picked image and stores it with its thumbnail; returns the public URL. */
+async function uploadImage(objectPath: string, uri: string): Promise<string> {
+  const compressed = await compressImage(uri)
+  return saveImageWithThumbnail({
+    bucket: supabase.storage.from(IMAGE_BUCKET),
+    objectPath,
+    original: await readUriAsUploadBuffer(compressed.uri),
+    makeThumbnail: () => makeThumbnail(compressed),
+    version: String(Date.now()),
+    onThumbnailError: (error) => {
+      if (__DEV__) console.warn('[imageUtils] thumbnail failed, original kept:', error)
+    },
+  })
 }
 
 /**
- * Nén ảnh (JPEG 80%, max 1200px cạnh dài), upload lên Storage và trả về public URL.
+ * Nén ảnh (JPEG 80%, max 1200px cạnh dài), upload kèm ảnh nhỏ và trả về public URL.
  */
 export async function uploadProductImage(productId: string, uri: string): Promise<string> {
-  if (__DEV__) console.log('[F08] compress start:', uri)
-  const compressedUri = await compressImage(uri)
-  const bytes = await readUriAsUploadBuffer(compressedUri)
-  if (__DEV__) console.log('[F08] blob size:', bytes.byteLength)
-  const path = storagePath(productId)
-  if (__DEV__) console.log('[F08] upload start to path:', productId + '.jpg')
-
-  const { data: uploadData, error: uploadError } = await supabase.storage.from(BUCKET).upload(path, bytes, {
-    contentType: 'image/jpeg',
-    upsert: true,
-  })
-  if (__DEV__) console.log('[F08] upload result:', uploadData, uploadError)
-
-  if (uploadError) throw new Error('Upload that bai')
-
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
-  const publicUrl = data.publicUrl
-  if (__DEV__) console.log('[F08] publicUrl:', publicUrl)
-  return `${publicUrl}?v=${Date.now()}`
+  try {
+    return await uploadImage(storagePath(productId), uri)
+  } catch (error) {
+    if (__DEV__) console.error('[imageUtils] uploadProductImage:', error)
+    throw new Error('Upload that bai')
+  }
 }
 
 /**
- * Nén và upload ảnh ghi chú nội bộ lên Storage `notes/{noteId}.jpg`.
+ * Nén và upload ảnh ghi chú nội bộ lên Storage `notes/{noteId}.jpg` (kèm ảnh nhỏ).
  */
 export async function uploadNoteImage(noteId: string, uri: string): Promise<string> {
-  const compressedUri = await compressImage(uri)
-  const bytes = await readUriAsUploadBuffer(compressedUri)
-  const path = noteImagePath(noteId)
-
-  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(path, bytes, {
-    contentType: 'image/jpeg',
-    upsert: true,
-  })
-  if (uploadError) throw new Error('Upload ảnh ghi chú thất bại')
-
-  const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
-  return `${data.publicUrl}?v=${Date.now()}`
+  try {
+    return await uploadImage(noteImagePath(noteId), uri)
+  } catch (error) {
+    if (__DEV__) console.error('[imageUtils] uploadNoteImage:', error)
+    throw new Error('Upload ảnh ghi chú thất bại')
+  }
 }
 
 /**
- * Xóa ảnh sản phẩm trên Storage; bỏ qua nếu file không tồn tại.
+ * Xóa ảnh sản phẩm và ảnh nhỏ trên Storage; bỏ qua nếu file không tồn tại.
  */
 export async function deleteProductImage(productId: string): Promise<void> {
-  const { error } = await supabase.storage.from(BUCKET).remove([storagePath(productId)])
-
-  if (!error) return
-
-  const message = (error.message ?? '').toLowerCase()
-  if (message.includes('not found') || message.includes('object not found')) return
-
-  throw new Error('Xoa anh that bai')
+  try {
+    await removeImageWithThumbnails(supabase.storage.from(IMAGE_BUCKET), storagePath(productId))
+  } catch (error) {
+    if (__DEV__) console.error('[imageUtils] deleteProductImage:', error)
+    throw new Error('Xoa anh that bai')
+  }
 }
 
-/** Xóa ảnh ghi chú trên Storage; bỏ qua nếu file không tồn tại. */
+/** Xóa ảnh ghi chú và ảnh nhỏ trên Storage; bỏ qua nếu file không tồn tại. */
 export async function deleteNoteImage(noteId: string): Promise<void> {
-  const { error } = await supabase.storage.from(BUCKET).remove([noteImagePath(noteId)])
-
-  if (!error) return
-
-  const message = (error.message ?? '').toLowerCase()
-  if (message.includes('not found') || message.includes('object not found')) return
-
-  throw new Error('Xóa ảnh ghi chú thất bại')
+  try {
+    await removeImageWithThumbnails(supabase.storage.from(IMAGE_BUCKET), noteImagePath(noteId))
+  } catch (error) {
+    if (__DEV__) console.error('[imageUtils] deleteNoteImage:', error)
+    throw new Error('Xóa ảnh ghi chú thất bại')
+  }
 }
