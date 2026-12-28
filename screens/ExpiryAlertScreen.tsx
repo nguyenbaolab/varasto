@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  ScrollView,
+  SectionList,
   StyleSheet,
   Switch,
   Text,
@@ -383,6 +383,162 @@ export default function ExpiryAlertScreen() {
     )
   }
 
+  // Mục đang gập thì không có dòng nào.
+  const listSections = sections.map((sec) => ({
+    ...sec,
+    data: expandedSections[sec.key] === true ? sec.entries : [],
+  }))
+
+  function renderSectionHeader(sec: (typeof listSections)[number]) {
+    const expanded = expandedSections[sec.key] === true
+    return (
+      <View
+        style={[
+          styles.sectionCard,
+          { backgroundColor: colors.card, borderColor: colors.border },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={() => toggleSection(sec.key)}
+          activeOpacity={0.7}
+          style={styles.sectionHeader}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sectionLabel, { color: colors.text }]}>
+              {expanded ? '▾ ' : '▸ '}
+              {sec.label}
+            </Text>
+            <Text
+              style={[
+                styles.sectionCount,
+                { color: sec.entries.length === 0 ? colors.sub : colors.text },
+              ]}
+            >
+              {sec.subtitle}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      </View>
+    )
+  }
+
+  // Element (không phải component) để ô giờ không mất focus khi vẽ lại.
+  const listHeader = (
+    <>
+      <Text style={[styles.note, { color: colors.sub }]}>
+        {`Thông báo tự động về hàng hết hạn:
+• Hàng ngày: 4 mốc đếm ngược (hôm nay / 1 / 2 / 3 ngày tới)
+• Thứ Hai hàng tuần: hàng hết hạn trong 7 ngày
+• Ngày 1 hàng tháng: hàng hết hạn trong tháng
+
+Số liệu trong thông báo được cập nhật mỗi khi có người mở app.`}
+      </Text>
+
+      <View
+        style={[
+          styles.row,
+          { backgroundColor: colors.card, borderColor: colors.border },
+        ]}
+      >
+        <View style={styles.rowLabel}>
+          <Text style={[styles.label, { color: colors.text }]}>
+            Bật thông báo hết hạn
+          </Text>
+          {!isAdmin ? (
+            <Text style={[styles.hint, { color: colors.sub }]}>
+              (Chỉ quản lý thay đổi)
+            </Text>
+          ) : null}
+        </View>
+        <Switch
+          value={settings?.notification_enabled ?? false}
+          onValueChange={handleToggle}
+          disabled={!isAdmin || saving}
+          trackColor={{ false: '#ccc', true: colors.accent }}
+          thumbColor="#fff"
+        />
+      </View>
+
+      <View
+        style={[
+          styles.timeCard,
+          { backgroundColor: colors.card, borderColor: colors.border },
+        ]}
+      >
+        <Text style={[styles.label, { color: colors.text }]}>
+          Giờ thông báo hàng ngày
+        </Text>
+        {!isAdmin ? (
+          <Text style={[styles.hint, { color: colors.sub }]}>
+            (Chỉ quản lý thay đổi)
+          </Text>
+        ) : null}
+        <View style={styles.timeRow}>
+          <TextInput
+            style={[
+              styles.timeInput,
+              {
+                color: colors.text,
+                borderColor: colors.border,
+                backgroundColor: colors.bg,
+                opacity: isAdmin ? 1 : 0.5,
+              },
+            ]}
+            value={hourDraft}
+            onChangeText={setHourDraft}
+            onBlur={commitTime}
+            keyboardType="number-pad"
+            maxLength={2}
+            editable={isAdmin && !saving}
+            placeholder="11"
+            placeholderTextColor={colors.sub}
+          />
+          <Text style={[styles.colon, { color: colors.text }]}>:</Text>
+          <TextInput
+            style={[
+              styles.timeInput,
+              {
+                color: colors.text,
+                borderColor: colors.border,
+                backgroundColor: colors.bg,
+                opacity: isAdmin ? 1 : 0.5,
+              },
+            ]}
+            value={minuteDraft}
+            onChangeText={setMinuteDraft}
+            onBlur={commitTime}
+            keyboardType="number-pad"
+            maxLength={2}
+            editable={isAdmin && !saving}
+            placeholder="00"
+            placeholderTextColor={colors.sub}
+          />
+          {isAdmin ? (
+            <TouchableOpacity
+              style={[styles.saveBtn, { backgroundColor: colors.accent }]}
+              onPress={commitTime}
+              disabled={saving}
+            >
+              <Text style={{ color: colors.card, fontWeight: '700' }}>
+                Lưu giờ
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+
+      <Text style={[styles.sectionTitle, { color: colors.sub }]}>
+        Hàng hết hạn
+      </Text>
+
+      {allEmpty ? (
+        <Text style={[styles.emptyAll, { color: colors.sub }]}>
+          Không có hàng hết hạn
+        </Text>
+      ) : null}
+    </>
+  )
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
@@ -400,163 +556,37 @@ export default function ExpiryAlertScreen() {
       {loading && !dataReady ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.accent} />
       ) : (
-        <ScrollView
+        // SectionList chỉ vẽ phần đang thấy — danh sách có thể hàng trăm lô.
+        <SectionList
+          sections={listSections}
+          keyExtractor={(item) => item.entryId}
+          ListHeaderComponent={listHeader}
+          renderSectionHeader={({ section }) => renderSectionHeader(section)}
+          renderItem={({ item }) => (
+            <View
+              style={[
+                styles.sectionBody,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            >
+              {renderEntryCard(item)}
+            </View>
+          )}
+          renderSectionFooter={() => (
+            <View
+              style={[
+                styles.sectionFooter,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+            />
+          )}
+          stickySectionHeadersEnabled={false}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
-        >
-          <Text style={[styles.note, { color: colors.sub }]}>
-            {`Thông báo tự động về hàng hết hạn:
-• Hàng ngày: 4 mốc đếm ngược (hôm nay / 1 / 2 / 3 ngày tới)
-• Thứ Hai hàng tuần: hàng hết hạn trong 7 ngày
-• Ngày 1 hàng tháng: hàng hết hạn trong tháng
-
-Số liệu trong thông báo được cập nhật mỗi khi có người mở app.`}
-          </Text>
-
-          <View
-            style={[
-              styles.row,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.rowLabel}>
-              <Text style={[styles.label, { color: colors.text }]}>
-                Bật thông báo hết hạn
-              </Text>
-              {!isAdmin ? (
-                <Text style={[styles.hint, { color: colors.sub }]}>
-                  (Chỉ quản lý thay đổi)
-                </Text>
-              ) : null}
-            </View>
-            <Switch
-              value={settings?.notification_enabled ?? false}
-              onValueChange={handleToggle}
-              disabled={!isAdmin || saving}
-              trackColor={{ false: '#ccc', true: colors.accent }}
-              thumbColor="#fff"
-            />
-          </View>
-
-          <View
-            style={[
-              styles.timeCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
-            <Text style={[styles.label, { color: colors.text }]}>
-              Giờ thông báo hàng ngày
-            </Text>
-            {!isAdmin ? (
-              <Text style={[styles.hint, { color: colors.sub }]}>
-                (Chỉ quản lý thay đổi)
-              </Text>
-            ) : null}
-            <View style={styles.timeRow}>
-              <TextInput
-                style={[
-                  styles.timeInput,
-                  {
-                    color: colors.text,
-                    borderColor: colors.border,
-                    backgroundColor: colors.bg,
-                    opacity: isAdmin ? 1 : 0.5,
-                  },
-                ]}
-                value={hourDraft}
-                onChangeText={setHourDraft}
-                onBlur={commitTime}
-                keyboardType="number-pad"
-                maxLength={2}
-                editable={isAdmin && !saving}
-                placeholder="11"
-                placeholderTextColor={colors.sub}
-              />
-              <Text style={[styles.colon, { color: colors.text }]}>:</Text>
-              <TextInput
-                style={[
-                  styles.timeInput,
-                  {
-                    color: colors.text,
-                    borderColor: colors.border,
-                    backgroundColor: colors.bg,
-                    opacity: isAdmin ? 1 : 0.5,
-                  },
-                ]}
-                value={minuteDraft}
-                onChangeText={setMinuteDraft}
-                onBlur={commitTime}
-                keyboardType="number-pad"
-                maxLength={2}
-                editable={isAdmin && !saving}
-                placeholder="00"
-                placeholderTextColor={colors.sub}
-              />
-              {isAdmin ? (
-                <TouchableOpacity
-                  style={[styles.saveBtn, { backgroundColor: colors.accent }]}
-                  onPress={commitTime}
-                  disabled={saving}
-                >
-                  <Text style={{ color: colors.card, fontWeight: '700' }}>
-                    Lưu giờ
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          </View>
-
-          <Text style={[styles.sectionTitle, { color: colors.sub }]}>
-            Hàng hết hạn
-          </Text>
-
-          {allEmpty ? (
-            <Text style={[styles.emptyAll, { color: colors.sub }]}>
-              Không có hàng hết hạn
-            </Text>
-          ) : null}
-
-          {sections.map((sec) => {
-            const expanded = expandedSections[sec.key] === true
-            return (
-              <View
-                key={sec.key}
-                style={[
-                  styles.sectionCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-              >
-                <TouchableOpacity
-                  onPress={() => toggleSection(sec.key)}
-                  activeOpacity={0.7}
-                  style={styles.sectionHeader}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.sectionLabel, { color: colors.text }]}>
-                      {expanded ? '▾ ' : '▸ '}
-                      {sec.label}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sectionCount,
-                        {
-                          color:
-                            sec.entries.length === 0 ? colors.sub : colors.text,
-                        },
-                      ]}
-                    >
-                      {sec.subtitle}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-
-                {expanded
-                  ? sec.entries.map((item) => renderEntryCard(item))
-                  : null}
-              </View>
-            )
-          })}
-        </ScrollView>
+        />
       )}
       <ImageViewerModal uri={zoomImageUrl} onClose={() => setZoomImageUrl(null)} />
     </SafeAreaView>
@@ -634,10 +664,26 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     paddingVertical: 8,
   },
+  // Một mục = đầu thẻ + các dòng + đáy thẻ (SectionList không bọc chung được).
   sectionCard: {
-    padding: 12,
-    borderRadius: 12,
+    paddingTop: 12,
+    paddingHorizontal: 12,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
     borderWidth: 1,
+    borderBottomWidth: 0,
+  },
+  sectionBody: {
+    paddingHorizontal: 12,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+  },
+  sectionFooter: {
+    height: 12,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    borderWidth: 1,
+    borderTopWidth: 0,
     marginBottom: 10,
   },
   sectionHeader: { marginBottom: 4 },
