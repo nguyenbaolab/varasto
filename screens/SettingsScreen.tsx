@@ -5,8 +5,8 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useShallow } from 'zustand/react/shallow'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useThemeStore } from '../stores/themeStore'
-import { useRealtimeRefresh } from '../lib/useRealtimeRefresh'
 import { useWarningStore } from '../stores/warningStore'
+import { useDiscountSettingsStore } from '../stores/discountSettingsStore'
 import { supabase } from '../lib/supabase'
 import { cancelAllNotifications } from '../lib/notifications'
 import { useIsAdmin } from '../stores/authStore'
@@ -23,8 +23,6 @@ const TTL_SETTINGS_SUBTITLES = 'settingsSubtitles'
 const TTL_SETTINGS_MAIN = 'settingsMain'
 const FOCUS_FETCH_TTL_MS = 30_000
 
-const REALTIME_TABLES = ['products'] as const
-
 export default function SettingsScreen() {
   const navigation = useNavigation<any>()
   const {
@@ -35,19 +33,20 @@ export default function SettingsScreen() {
     productCategoriesL1,
     productCategoriesL2,
     internalNotes,
-    fetchDiscontinuedProducts,
+    ensureProducts,
     fetchLatestAuditEntry,
     fetchInternalNotes,
   } = useWarehouseStore()
-  const { stockCheck, discount, notif } = useWarehouseStore(
+  const { stockCheck, notif } = useWarehouseStore(
     useShallow((s) => ({
       stockCheck: s.settingsSubtitles.stockCheck,
-      discount: s.settingsSubtitles.discount,
       notif: s.settingsSubtitles.notif,
     })),
   )
   const { isDark, colors, loadTheme, toggleTheme } = useThemeStore()
   const isAdmin = useIsAdmin()
+  const discountLevels = useDiscountSettingsStore((s) => s.levels)
+  const loadDiscountLevels = useDiscountSettingsStore((s) => s.loadLevels)
   const {
     expiryWarningEnabled,
     lowStockWarningEnabled,
@@ -59,11 +58,6 @@ export default function SettingsScreen() {
   const [biometricEnabled, setBiometricEnabled] = useState(false)
 
   const latestAuditEntry = useWarehouseStore((s) => s.latestAuditEntry)
-
-  const discontinuedCount = useMemo(
-    () => products.filter((p) => !p.is_archived && p.is_discontinued === true).length,
-    [products]
-  )
 
   const categorySummary = useMemo(
     () => `${productCategoriesL1.length} nhóm · ${productCategoriesL2.length} loại`,
@@ -109,11 +103,8 @@ export default function SettingsScreen() {
   useEffect(() => {
     loadTheme()
     void fetchLocations()
-  }, [loadTheme, fetchLocations])
-
-  const markRealtimeLoaded = useRealtimeRefresh('settings-discontinued', REALTIME_TABLES, () => {
-    void fetchDiscontinuedProducts()
-  })
+    void loadDiscountLevels()
+  }, [loadTheme, fetchLocations, loadDiscountLevels])
 
   useFocusEffect(
     useCallback(() => {
@@ -134,13 +125,10 @@ export default function SettingsScreen() {
         })()
       }
 
-      // Nhóm B — discontinued / notes / categories / audit
+      // Nhóm B — products (số SKU) / notes / categories / audit
       if (!shouldRefetch(TTL_SETTINGS_MAIN, FOCUS_FETCH_TTL_MS)) return
-      markRealtimeLoaded()
-
       void (async () => {
-        // Cài đặt chỉ cần danh sách "không nhập nữa", không cần lô theo ô.
-        await fetchDiscontinuedProducts()
+        await ensureProducts()
         await fetchInternalNotes()
         if (productCategoriesL1.length === 0 && productCategoriesL2.length === 0) {
           await fetchCategories()
@@ -149,8 +137,7 @@ export default function SettingsScreen() {
         markFetched(TTL_SETTINGS_MAIN)
       })()
     }, [
-      fetchDiscontinuedProducts,
-      markRealtimeLoaded,
+      ensureProducts,
       fetchInternalNotes,
       refreshBiometric,
       fetchCategories,
@@ -220,20 +207,6 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity
-        style={[styles.linkCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-        activeOpacity={0.75}
-        onPress={() => navigation.navigate('DiscontinuedProducts')}
-      >
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>Sản phẩm không nhập nữa</Text>
-          <Text style={[styles.linkSub, { color: colors.sub }]}>
-            {discontinuedCount} sản phẩm
-          </Text>
-        </View>
-        <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
-      </TouchableOpacity>
-
       <Text style={[styles.sectionTitle, { color: colors.sub }]}>Vận hành</Text>
 
       {/* F31 — Ghi chú nội bộ */}
@@ -258,25 +231,27 @@ export default function SettingsScreen() {
         onPress={() => navigation.navigate('StockCheck')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>📋 Kiểm hàng</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>📋 Checklist hàng đặc biệt</Text>
           <Text style={[styles.linkSub, { color: colors.sub }]}>{stockCheck}</Text>
         </View>
         <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
       </TouchableOpacity>
 
+      <Text style={[styles.sectionTitle, { color: colors.sub }]}>Thông báo & Cảnh báo</Text>
+
       <TouchableOpacity
         style={[styles.linkCard, { backgroundColor: colors.card, borderColor: colors.border }]}
         activeOpacity={0.75}
-        onPress={() => navigation.navigate('Discount')}
+        onPress={() => navigation.navigate('DiscountLevels')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>🏷️ Hàng giảm giá</Text>
-          <Text style={[styles.linkSub, { color: colors.sub }]}>{discount}</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>🏷️ Mức gợi ý giảm giá</Text>
+          <Text style={[styles.linkSub, { color: colors.sub }]}>
+            {[...discountLevels].reverse().map((level) => `${level.percent}%`).join(' → ')} · riêng máy này
+          </Text>
         </View>
         <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
       </TouchableOpacity>
-
-      <Text style={[styles.sectionTitle, { color: colors.sub }]}>Thông báo & Cảnh báo</Text>
 
       {/* F35 — Thông báo hết hạn (local push) */}
       <TouchableOpacity

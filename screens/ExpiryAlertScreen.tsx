@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
-  SectionList,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -16,40 +16,12 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useThemeStore } from '../stores/themeStore'
 import { useIsAdmin } from '../stores/authStore'
 import { supabase } from '../lib/supabase'
-import { fetchAllRows } from '../utils/fetchAllRows'
 import {
   bootstrapExpiryNotifications,
   type AppSettings,
 } from '../lib/notifications'
-import {
-  buildExpirySections,
-  collectExpiryItems,
-  countByLocationType,
-  formatWhMarketLabel,
-  type ExpiringEntryItem,
-  type ExpirySectionKey,
-} from '../utils/expiryCountUtils'
-import { EXPIRY_STATUS_LABELS, type AlertStatus } from '../utils/lotStatus'
-import { useTodayKey } from '../lib/useTodayKey'
-import { isoExpiryToDisplay } from '../utils/dateUtils'
-import type { InventoryEntry, Location, Product, Zone } from '../types'
-import ImageViewerModal from '../components/ImageViewerModal'
-import ProductImage from '../components/ProductImage'
 
-const SECTION_DEFS: { key: ExpirySectionKey; label: string }[] = [
-  { key: 'expired', label: 'Quá hạn' },
-  { key: 'today', label: 'Hết hạn hôm nay' },
-  { key: 'day1', label: '1 ngày tới' },
-  { key: 'day2', label: '2 ngày tới' },
-  { key: 'day3', label: '3 ngày tới' },
-  { key: 'week', label: 'Tuần này (4–7 ngày tới)' },
-  { key: 'month', label: 'Tháng này (còn lại)' },
-  { key: 'later', label: 'Sắp hết hạn sau tháng này' },
-]
-
-const SUMMARY_STATUSES: AlertStatus[] = ['expired', 'today', 'soon']
-
-/** F35 Done — cài đặt thông báo + 6 section danh sách hết hạn. */
+/** F35 — cài đặt thông báo hết hạn. */
 export default function ExpiryAlertScreen() {
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
@@ -61,67 +33,29 @@ export default function ExpiryAlertScreen() {
   const [hourDraft, setHourDraft] = useState('11')
   const [minuteDraft, setMinuteDraft] = useState('00')
 
-  const [inventoryEntries, setInventoryEntries] = useState<InventoryEntry[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [allLocations, setAllLocations] = useState<Location[]>([])
-  const [zones, setZones] = useState<Zone[]>([])
-  const [dataReady, setDataReady] = useState(false)
-
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(
-    {},
-  )
-  /** Tap-to-zoom ảnh SP */
-  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null)
-
   const lastFetchRef = useRef(0)
   const FOCUS_FETCH_TTL_MS = 30_000
 
-  const loadAll = useCallback(async () => {
+  const loadSettings = useCallback(async () => {
     setLoading(true)
     try {
-      const [settingsRes, entriesRes, productsRes, locationsRes, zonesRes] =
-        await Promise.all([
-          supabase
-            .from('app_settings')
-            .select('id, notification_enabled, notification_time, updated_at')
-            .limit(1)
-            .maybeSingle(),
-          fetchAllRows<InventoryEntry>((countOption) =>
-            supabase.from('inventory_entries').select('*', countOption),
-          ),
-          fetchAllRows<Product>((countOption) =>
-            supabase.from('products').select('*', countOption).eq('is_archived', false),
-          ),
-          supabase.from('locations').select('*'),
-          supabase.from('zones').select('*'),
-        ])
+      const { data, error } = await supabase
+        .from('app_settings')
+        .select('id, notification_enabled, notification_time, updated_at')
+        .limit(1)
+        .maybeSingle()
 
-      if (settingsRes.error) {
-        if (__DEV__) console.error('[ExpiryAlert] fetch app_settings:', settingsRes.error)
+      if (error) {
+        if (__DEV__) console.error('[ExpiryAlert] fetch app_settings:', error)
+        lastFetchRef.current = 0
         Alert.alert('Lỗi', 'Không tải được cài đặt thông báo.')
-      } else if (settingsRes.data) {
-        const row = settingsRes.data as AppSettings
+      } else if (data) {
+        const row = data as AppSettings
         setSettings(row)
         const [h, m] = (row.notification_time || '11:00').split(':')
         setHourDraft(h?.padStart(2, '0') ?? '11')
         setMinuteDraft(m?.padStart(2, '0') ?? '00')
       }
-
-      const loadError =
-        entriesRes.error ?? productsRes.error ?? locationsRes.error ?? zonesRes.error
-      if (loadError) {
-        if (__DEV__) console.error('[ExpiryAlert] fetch data:', loadError)
-        // Không hiện danh sách tải dở; giữ dữ liệu cũ và cho tải lại ngay.
-        lastFetchRef.current = 0
-        Alert.alert('Lỗi', 'Không tải được đủ danh sách hàng hết hạn. Mở lại màn hình để thử lại.')
-        return
-      }
-
-      setInventoryEntries(entriesRes.data ?? [])
-      setProducts(productsRes.data ?? [])
-      setAllLocations((locationsRes.data ?? []) as Location[])
-      setZones((zonesRes.data ?? []) as Zone[])
-      setDataReady(true)
     } finally {
       setLoading(false)
     }
@@ -132,56 +66,9 @@ export default function ExpiryAlertScreen() {
       const now = Date.now()
       if (now - lastFetchRef.current < FOCUS_FETCH_TTL_MS) return
       lastFetchRef.current = now
-      void loadAll()
-    }, [loadAll]),
+      void loadSettings()
+    }, [loadSettings]),
   )
-
-  const today = useTodayKey()
-
-  const items = useMemo(
-    () =>
-      dataReady
-        ? collectExpiryItems(inventoryEntries, products, allLocations, zones, today)
-        : [],
-    [dataReady, inventoryEntries, products, allLocations, zones, today],
-  )
-
-  const sectionLists = useMemo(() => buildExpirySections(items, today), [items, today])
-
-  const sections = useMemo(() => {
-    return SECTION_DEFS.map((def) => {
-      const entries = sectionLists[def.key]
-      const counts = countByLocationType(entries)
-      const labelCounts = formatWhMarketLabel(counts.warehouse, counts.market)
-      return { ...def, entries, subtitle: labelCounts ?? 'Không có' }
-    })
-  }, [sectionLists])
-
-  /** Cùng cách đếm với Dashboard, tab Thông báo và thông báo trên máy. */
-  const statusCounts = useMemo(() => {
-    const counts = { expired: 0, today: 0, soon: 0 }
-    for (const item of items) {
-      if (item.status !== 'ok') counts[item.status] += 1
-    }
-    return counts
-  }, [items])
-
-  const allEmpty = useMemo(
-    () => sections.every((s) => s.entries.length === 0),
-    [sections],
-  )
-
-  // Default expand: mở nếu có entries (reset mỗi lần data load)
-  useEffect(() => {
-    if (!dataReady) return
-    setExpandedSections(
-      Object.fromEntries(SECTION_DEFS.map((def) => [def.key, sectionLists[def.key].length > 0])),
-    )
-  }, [dataReady, sectionLists])
-
-  function toggleSection(key: string) {
-    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }))
-  }
 
   async function persistAndReschedule(patch: {
     notification_enabled?: boolean
@@ -241,120 +128,6 @@ export default function ExpiryAlertScreen() {
     const next = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
     if (next === settings.notification_time) return
     void persistAndReschedule({ notification_time: next })
-  }
-
-  function renderEntryCard(item: ExpiringEntryItem) {
-    const qtyLabel =
-      item.locationType === 'warehouse'
-        ? `${item.quantityBoxes} thùng`
-        : `${item.quantityBoxes} SP`
-    const expiryDisplay = isoExpiryToDisplay(item.expiryDate) || item.expiryDate
-    const expiryColor = {
-      expired: colors.statusExpired,
-      today: colors.statusToday,
-      soon: colors.statusWarning,
-      ok: colors.sub,
-    }[item.status]
-
-    return (
-      <TouchableOpacity
-        key={item.entryId}
-        style={[
-          styles.entryCard,
-          { backgroundColor: colors.bg, borderColor: colors.border },
-        ]}
-        activeOpacity={0.75}
-        onPress={() =>
-          navigation.navigate('ProductDetail', { productId: item.productId })
-        }
-      >
-        {item.productImageUrl ? (
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => setZoomImageUrl(item.productImageUrl)}
-          >
-            <ProductImage uri={item.productImageUrl} style={styles.thumb} />
-          </TouchableOpacity>
-        ) : (
-          <View style={[styles.thumb, { backgroundColor: colors.border }]} />
-        )}
-        <View style={styles.entryBody}>
-          <View style={styles.entryTopRow}>
-            <Text
-              style={[styles.entryName, { color: colors.text }]}
-              numberOfLines={2}
-            >
-              {item.productName}
-            </Text>
-            <Text style={[styles.entryQty, { color: colors.text }]}>{qtyLabel}</Text>
-          </View>
-          <View style={styles.entryMidRow}>
-            <Text style={[styles.entryMeta, { color: colors.sub }]} numberOfLines={1}>
-              {item.zoneName} — Tầng {item.tier}
-            </Text>
-            <Text style={[styles.entryExpiry, { color: expiryColor }]}>
-              {expiryDisplay}
-            </Text>
-          </View>
-          <View style={styles.entryBottomRow}>
-            <Text style={[styles.entryLoc, { color: colors.sub }]} numberOfLines={1}>
-              {item.locationName}
-            </Text>
-            <View
-              style={[
-                styles.badge,
-                {
-                  backgroundColor: colors.border,
-                },
-              ]}
-            >
-              <Text style={[styles.badgeText, { color: colors.sub }]}>
-                {item.locationType === 'warehouse' ? 'Kho' : 'Siêu thị'}
-              </Text>
-            </View>
-          </View>
-        </View>
-      </TouchableOpacity>
-    )
-  }
-
-  // Mục đang gập thì không có dòng nào.
-  const listSections = sections.map((sec) => ({
-    ...sec,
-    data: expandedSections[sec.key] === true ? sec.entries : [],
-  }))
-
-  function renderSectionHeader(sec: (typeof listSections)[number]) {
-    const expanded = expandedSections[sec.key] === true
-    return (
-      <View
-        style={[
-          styles.sectionCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={() => toggleSection(sec.key)}
-          activeOpacity={0.7}
-          style={styles.sectionHeader}
-        >
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.sectionLabel, { color: colors.text }]}>
-              {expanded ? '▾ ' : '▸ '}
-              {sec.label}
-            </Text>
-            <Text
-              style={[
-                styles.sectionCount,
-                { color: sec.entries.length === 0 ? colors.sub : colors.text },
-              ]}
-            >
-              {sec.subtitle}
-            </Text>
-          </View>
-        </TouchableOpacity>
-      </View>
-    )
   }
 
   // Element (không phải component) để ô giờ không mất focus khi vẽ lại.
@@ -463,20 +236,7 @@ Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app
         </View>
       </View>
 
-      <Text style={[styles.sectionTitle, { color: colors.sub }]}>
-        Hàng hết hạn
-      </Text>
-      <Text style={[styles.note, { color: colors.text }]}>
-        {SUMMARY_STATUSES.map(
-          (status) => `${EXPIRY_STATUS_LABELS[status]}: ${statusCounts[status]} lô`,
-        ).join(' · ')}
-      </Text>
-
-      {allEmpty ? (
-        <Text style={[styles.emptyAll, { color: colors.sub }]}>
-          Không có hàng hết hạn
-        </Text>
-      ) : null}
+      <Text style={[styles.note, { color: colors.sub }]}>Danh sách hàng hết hạn nằm ở tab «Hôm nay».</Text>
     </>
   )
 
@@ -494,42 +254,13 @@ Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app
         </TouchableOpacity>
       </View>
 
-      {loading && !dataReady ? (
+      {loading && !settings ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.accent} />
       ) : (
-        // SectionList chỉ vẽ phần đang thấy — danh sách có thể hàng trăm lô.
-        <SectionList
-          sections={listSections}
-          keyExtractor={(item) => item.entryId}
-          ListHeaderComponent={listHeader}
-          renderSectionHeader={({ section }) => renderSectionHeader(section)}
-          renderItem={({ item }) => (
-            <View
-              style={[
-                styles.sectionBody,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              {renderEntryCard(item)}
-            </View>
-          )}
-          renderSectionFooter={() => (
-            <View
-              style={[
-                styles.sectionFooter,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            />
-          )}
-          stickySectionHeadersEnabled={false}
-          initialNumToRender={8}
-          maxToRenderPerBatch={8}
-          windowSize={7}
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        />
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          {listHeader}
+        </ScrollView>
       )}
-      <ImageViewerModal uri={zoomImageUrl} onClose={() => setZoomImageUrl(null)} />
     </SafeAreaView>
   )
 }
@@ -592,83 +323,4 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 8,
   },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
-    marginTop: 8,
-    textTransform: 'uppercase',
-  },
-  emptyAll: {
-    fontSize: 14,
-    textAlign: 'center',
-    marginBottom: 12,
-    paddingVertical: 8,
-  },
-  // Một mục = đầu thẻ + các dòng + đáy thẻ (SectionList không bọc chung được).
-  sectionCard: {
-    paddingTop: 12,
-    paddingHorizontal: 12,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-  },
-  sectionBody: {
-    paddingHorizontal: 12,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-  },
-  sectionFooter: {
-    height: 12,
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 12,
-    borderWidth: 1,
-    borderTopWidth: 0,
-    marginBottom: 10,
-  },
-  sectionHeader: { marginBottom: 4 },
-  sectionLabel: { fontSize: 15, fontWeight: '700' },
-  sectionCount: { fontSize: 13, marginTop: 4 },
-  entryCard: {
-    flexDirection: 'row',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 8,
-    gap: 10,
-  },
-  thumb: { width: 48, height: 48, borderRadius: 8 },
-  entryBody: { flex: 1, minWidth: 0 },
-  entryTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  entryName: { flex: 1, fontSize: 14, fontWeight: '700' },
-  entryQty: { fontSize: 13, fontWeight: '600' },
-  entryMidRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-    gap: 8,
-  },
-  entryMeta: { flex: 1, fontSize: 12 },
-  entryExpiry: { fontSize: 12, fontWeight: '600' },
-  entryBottomRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 4,
-    gap: 8,
-  },
-  entryLoc: { flex: 1, fontSize: 11 },
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  badgeText: { fontSize: 11, fontWeight: '600' },
 })

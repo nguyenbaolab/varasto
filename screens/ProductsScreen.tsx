@@ -19,6 +19,8 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native'
 import ImageViewerModal from '../components/ImageViewerModal'
 import ProductImage from '../components/ProductImage'
+import ProductCreateForm from '../components/ProductCreateForm'
+import { useRealtimeRefresh } from '../lib/useRealtimeRefresh'
 import LotPickerModal from '../components/LotPickerModal'
 import FilterModal, { formatFilterSummary, type FilterMode } from '../components/FilterModal'
 import { useWarehouseStore } from '../stores/warehouseStore'
@@ -52,10 +54,10 @@ import {
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
 
 const PAGE_SIZE = 10
+const REALTIME_TABLES = ['products'] as const
 /** B13 — TTL inventory scope theo filter location */
 const FOCUS_FETCH_TTL_MS = 30_000
 /** UUID sentinel — SP chưa tạo; mọi barcode đã gán SP khác đều là conflict. */
-const NEW_PRODUCT_CONFLICT_SENTINEL = '00000000-0000-0000-0000-000000000000'
 
 export default function ProductsScreen() {
   const navigation = useNavigation<any>()
@@ -77,12 +79,9 @@ export default function ProductsScreen() {
     fetchPickingLists,
     createPickingList,
     addPickingItem,
-    addProduct,
+    fetchDiscontinuedProducts,
+    setProductDiscontinued,
     updateProductImage,
-    checkBarcodeConflict,
-    upsertProductBarcode,
-    logBarcodeConflict,
-    lookupProductByBarcode,
   } = useWarehouseStore(
     useShallow((s) => ({
       products: s.products,
@@ -101,12 +100,9 @@ export default function ProductsScreen() {
       fetchPickingLists: s.fetchPickingLists,
       createPickingList: s.createPickingList,
       addPickingItem: s.addPickingItem,
-      addProduct: s.addProduct,
+      fetchDiscontinuedProducts: s.fetchDiscontinuedProducts,
+      setProductDiscontinued: s.setProductDiscontinued,
       updateProductImage: s.updateProductImage,
-      checkBarcodeConflict: s.checkBarcodeConflict,
-      upsertProductBarcode: s.upsertProductBarcode,
-      logBarcodeConflict: s.logBarcodeConflict,
-      lookupProductByBarcode: s.lookupProductByBarcode,
     })),
   )
   const { colors } = useThemeStore()
@@ -124,6 +120,8 @@ export default function ProductsScreen() {
   const [showOutOfStockOnly, setShowOutOfStockOnly] = useState(false)
   const [showSpecialOnly, setShowSpecialOnly] = useState(false)
   const [showNoImageOnly, setShowNoImageOnly] = useState(false)
+  const [showDiscontinued, setShowDiscontinued] = useState(false)
+  const [resumingId, setResumingId] = useState<string | null>(null)
 
   const [scannedLotId, setScannedLotId] = useState<string | null>(null)
   const [viewingImage, setViewingImage] = useState<{ uri: string; productId: string } | null>(null)
@@ -143,18 +141,6 @@ export default function ProductsScreen() {
   const [modeZoneIds, setModeZoneIds] = useState<Set<string> | null>(null)
 
   const [showCreateProductModal, setShowCreateProductModal] = useState(false)
-  const [createName, setCreateName] = useState('')
-  const [createBarcode, setCreateBarcode] = useState('')
-  const [createNotes, setCreateNotes] = useState('')
-  const [createImageUri, setCreateImageUri] = useState<string | null>(null)
-  const [createCategoryL1Id, setCreateCategoryL1Id] = useState<string | null>(null)
-  const [createCategoryL2Id, setCreateCategoryL2Id] = useState<string | null>(null)
-  const [showCreateCatL1, setShowCreateCatL1] = useState(false)
-  const [showCreateCatL2, setShowCreateCatL2] = useState(false)
-  const [isCreatingProduct, setIsCreatingProduct] = useState(false)
-  const [isUploadingCreateImage, setIsUploadingCreateImage] = useState(false)
-  const [existingProductWarning, setExistingProductWarning] = useState<string | null>(null)
-  const [createBarcodeWarning, setCreateBarcodeWarning] = useState<string | null>(null)
   const [cartProduct, setCartProduct] = useState<Product | null>(null)
   const [cartLots, setCartLots] = useState<InventoryEntry[]>([])
   const [cartPickingListId, setCartPickingListId] = useState<string | null>(null)
@@ -173,13 +159,6 @@ export default function ProductsScreen() {
     void fetchPickingLists().then(() => markFetched('pickingList'))
   }, [fetchPickingLists])
 
-  useEffect(() => {
-    if (!showCreateProductModal) return
-    if (useWarehouseStore.getState().productCategoriesL1.length === 0) {
-      void fetchCategories()
-    }
-  }, [showCreateProductModal, fetchCategories])
-
   // Catalog full (không archived) — dùng khi resolve + tạo SP; TTL productsCatalog (B10)
   useEffect(() => {
     if (showArchived) return
@@ -189,6 +168,45 @@ export default function ProductsScreen() {
       if (!error) markFetched('productsCatalog')
     })
   }, [ensureProducts, showArchived])
+
+  // «Không nhập nữa»: the flag and the reason come from the full product list.
+  const markDiscontinuedLoaded = useRealtimeRefresh('products-discontinued', REALTIME_TABLES, () => {
+    if (showDiscontinued) void fetchDiscontinuedProducts()
+  })
+  useFocusEffect(
+    useCallback(() => {
+      if (!showDiscontinued) return
+      markDiscontinuedLoaded()
+      void fetchDiscontinuedProducts()
+    }, [showDiscontinued, fetchDiscontinuedProducts, markDiscontinuedLoaded]),
+  )
+
+  // The dashboard card opens this list with every other filter cleared.
+  useEffect(() => {
+    if (!route.params?.showDiscontinued) return
+    setShowDiscontinued(true)
+    setShowArchived(false)
+    setShowOutOfStockOnly(false)
+    setShowSpecialOnly(false)
+    setShowNoImageOnly(false)
+    setFilterMode('all')
+    setFilterLocationId(null)
+    setSelectedZoneId(null)
+    setSearchQuery('')
+    navigation.setParams({ showDiscontinued: undefined })
+  }, [route.params?.showDiscontinued, navigation])
+
+  const listedById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products])
+
+  async function handleResume(productId: string) {
+    if (isReadOnly) return
+    setResumingId(productId)
+    try {
+      await setProductDiscontinued(productId, false)
+    } finally {
+      setResumingId(null)
+    }
+  }
 
   // All locations — nguồn duy nhất (đơn vị theo type + FilterModal); B10 gộp #1+#2
   useEffect(() => {
@@ -319,7 +337,7 @@ export default function ProductsScreen() {
 
   useEffect(() => {
     setCurrentPage(0)
-  }, [searchQuery, filterMode, filterLocationId, selectedZoneId, showOutOfStockOnly, showSpecialOnly, showArchived, showNoImageOnly])
+  }, [searchQuery, filterMode, filterLocationId, selectedZoneId, showOutOfStockOnly, showSpecialOnly, showArchived, showNoImageOnly, showDiscontinued])
 
   useEffect(() => {
     flatListRef.current?.scrollToOffset({ offset: 0, animated: true })
@@ -432,6 +450,7 @@ export default function ProductsScreen() {
         continue
       }
       if (showNoImageOnly && product.image_url) continue
+      if (showDiscontinued && (listedById.get(product.id) ?? product).is_discontinued !== true) continue
 
       if (showOutOfStockOnly && (qtySplitByProduct.get(product.id)?.total ?? 0) !== 0) {
         continue
@@ -479,6 +498,8 @@ export default function ProductsScreen() {
     showSpecialOnly,
     qtySplitByProduct,
     debouncedSearch,
+    showDiscontinued,
+    listedById,
   ])
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE))
@@ -489,151 +510,14 @@ export default function ProductsScreen() {
   const canGoPrev = currentPage > 0
   const canGoNext = currentPage < totalPages - 1
 
-  const createCategoryL2Options = useMemo(() => {
-    if (!createCategoryL1Id) return []
-    return productCategoriesL2.filter((c) => c.level1_id === createCategoryL1Id)
-  }, [createCategoryL1Id, productCategoriesL2])
-
-  const createNameSuggestions = useMemo(() => {
-    const query = normalizeText(createName.trim())
-    if (!query) return []
-    return products.filter((p) => normalizeText(p.name).includes(query)).slice(0, 8)
-  }, [products, createName])
-
-  const createSaveBlocked = !!existingProductWarning || !!createBarcodeWarning
-
-  function resetCreateForm() {
-    setCreateName('')
-    setCreateBarcode('')
-    setCreateNotes('')
-    setCreateImageUri(null)
-    setCreateCategoryL1Id(null)
-    setCreateCategoryL2Id(null)
-    setShowCreateCatL1(false)
-    setShowCreateCatL2(false)
-    setExistingProductWarning(null)
-    setCreateBarcodeWarning(null)
-  }
-
   function closeCreateProductModal() {
     setShowCreateProductModal(false)
-    resetCreateForm()
   }
 
-  function showCreateImageOptions() {
-    const pick = async (source: 'camera' | 'library') => {
-      const uri = await pickImage(source)
-      if (uri) setCreateImageUri(uri)
-    }
-
-    const options = ['Chụp ảnh', 'Chọn từ thư viện', 'Hủy']
-    const cancelButtonIndex = 2
-
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options, cancelButtonIndex },
-        (buttonIndex) => {
-          if (buttonIndex === 0) void pick('camera')
-          else if (buttonIndex === 1) void pick('library')
-        },
-      )
-    } else {
-      Alert.alert('Chọn ảnh', undefined, [
-        { text: 'Chụp ảnh', onPress: () => void pick('camera') },
-        { text: 'Chọn từ thư viện', onPress: () => void pick('library') },
-        { text: 'Hủy', style: 'cancel' },
-      ])
-    }
-  }
-
-  function openCreateBarcodeScanner() {
-    navigation.navigate('BarcodeScanner', {
-      mode: 'search',
-      onScanFillBarcode: (barcode: string) => {
-        void (async () => {
-          const trimmed = barcode.trim()
-          setCreateBarcode(trimmed)
-          const lookup = await lookupProductByBarcode(trimmed)
-          if (lookup) {
-            setCreateBarcodeWarning(`Sản phẩm "${lookup.product.name}" đã có mã vạch này.`)
-          } else {
-            setCreateBarcodeWarning(null)
-          }
-        })()
-      },
-    })
-  }
-
-  async function handleCreateProduct() {
-    if (isReadOnly) return
-    const trimmedName = createName.trim()
-    if (!trimmedName) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên sản phẩm.')
-      return
-    }
-    if (existingProductWarning || createBarcodeWarning) return
-
-    const trimmedBarcode = createBarcode.trim()
-    if (trimmedBarcode) {
-      const conflicting = await checkBarcodeConflict(trimmedBarcode, NEW_PRODUCT_CONFLICT_SENTINEL)
-      if (conflicting) {
-        Alert.alert(
-          'Mã vạch đã tồn tại',
-          `Mã vạch "${trimmedBarcode}" đã thuộc về sản phẩm "${conflicting.name}".`,
-          [{ text: 'OK' }],
-        )
-        void logBarcodeConflict(
-          trimmedBarcode,
-          NEW_PRODUCT_CONFLICT_SENTINEL,
-          conflicting.id,
-          trimmedName,
-          conflicting.name,
-        )
-        return
-      }
-    }
-
-    setIsCreatingProduct(true)
-    const created = await addProduct({
-      name: trimmedName,
-      notes: createNotes.trim() || undefined,
-      warning_days: 30,
-      is_archived: false,
-      category_level1_id: createCategoryL1Id ?? null,
-      category_level2_id: createCategoryL1Id ? (createCategoryL2Id ?? null) : null,
-    })
-
-    if (!created) {
-      setIsCreatingProduct(false)
-      Alert.alert('Lỗi', 'Không thể tạo sản phẩm mới.')
-      return
-    }
-
-    if (createImageUri) {
-      try {
-        setIsUploadingCreateImage(true)
-        const url = await uploadProductImage(created.id, createImageUri)
-        await updateProductImage(created.id, url)
-      } catch {
-        Alert.alert('Lưu ý', 'Tạo sản phẩm thành công nhưng không thể tải ảnh lên.')
-      } finally {
-        setIsUploadingCreateImage(false)
-      }
-    }
-
-    if (trimmedBarcode) {
-      try {
-        await upsertProductBarcode(created.id, trimmedBarcode)
-      } catch {
-        Alert.alert('Lưu ý', 'Tạo sản phẩm thành công nhưng không thể lưu mã vạch.')
-      }
-    }
-
+  function handleProductCreated() {
     if (filterLocationId !== null) {
       setFilterLocationId(null)
     }
-
-    setIsCreatingProduct(false)
     closeCreateProductModal()
     // Bypass TTL productsCatalog — SP mới cần catalog tươi ngay; mark để tránh remount fetch thừa
     void fetchProducts().then(({ error }) => {
@@ -843,6 +727,11 @@ export default function ProductsScreen() {
               {product.is_archived && (
                 <Text style={[styles.archivedTag, { color: colors.sub }]}>Đã ẩn</Text>
               )}
+              {showDiscontinued && !!listedById.get(product.id)?.notes?.trim() && (
+                <Text style={[styles.itemSub, { color: colors.sub }]} numberOfLines={4}>
+                  Lý do: {listedById.get(product.id)!.notes!.trim()}
+                </Text>
+              )}
               {scannedLotId && productsScreenEntries.some((entry) => entry.id === scannedLotId && entry.product_id === product.id) && (
                 <Text style={[styles.itemSub, { color: colors.accent }]} numberOfLines={1}>
                   Kết quả quét barcode theo lô
@@ -878,6 +767,15 @@ export default function ProductsScreen() {
               )}
             </TouchableOpacity>
           </View>
+          {showDiscontinued && canWrite ? (
+            <TouchableOpacity
+              style={[styles.resumeBtn, { backgroundColor: colors.accent, opacity: resumingId === product.id ? 0.6 : 1 }]}
+              disabled={resumingId === product.id}
+              onPress={() => void handleResume(product.id)}
+            >
+              <Text style={[styles.resumeBtnText, { color: colors.card }]}>Nhập lại</Text>
+            </TouchableOpacity>
+          ) : null}
           {canWrite ? (
             <TouchableOpacity
               style={[
@@ -918,6 +816,9 @@ export default function ProductsScreen() {
       modeZoneIds,
       pickingLists,
       createPickingList,
+      showDiscontinued,
+      listedById,
+      resumingId,
     ],
   )
 
@@ -984,6 +885,14 @@ export default function ProductsScreen() {
         >
           <Text style={[styles.toggleLabel, { color: colors.sub }]}>
             {showNoImageOnly ? '✅ Đang xem chưa có ảnh' : '⬜ Chưa có ảnh'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.archivedToggle, { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={() => setShowDiscontinued((v) => !v)}
+        >
+          <Text style={[styles.toggleLabel, { color: colors.sub }]}>
+            {showDiscontinued ? '✅ Đang xem không nhập nữa' : '⬜ Không nhập nữa'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1135,231 +1044,7 @@ export default function ProductsScreen() {
           >
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
-                <Text style={[styles.createModalTitle, { color: colors.text }]}>Tạo sản phẩm mới</Text>
-
-                <Text style={[styles.createLabel, { color: colors.sub }]}>Tên sản phẩm *</Text>
-                <Text style={[styles.createSearchNoteAbove, { color: colors.sub }]}>
-                  Quét mã / tra tên sản phẩm trước để kiểm tra đã có chưa
-                </Text>
-                <TextInput
-                  style={[styles.createInput, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
-                  value={createName}
-                  onChangeText={(text) => {
-                    setCreateName(text)
-                    setExistingProductWarning(null)
-                  }}
-                  placeholder="Tên sản phẩm *"
-                  placeholderTextColor={colors.sub}
-                  autoFocus
-                  maxLength={200}
-                />
-                {createName.trim().length > 0 && !existingProductWarning && createNameSuggestions.length > 0 && (
-                  <View style={[styles.createProductList, { borderColor: colors.border, backgroundColor: colors.bg }]}>
-                    {createNameSuggestions.map((product) => (
-                      <TouchableOpacity
-                        key={product.id}
-                        style={[styles.createProductRow, { borderBottomColor: colors.border }]}
-                        onPress={() => {
-                          setCreateName(product.name)
-                          setExistingProductWarning(product.name)
-                        }}
-                      >
-                        <Text style={{ color: colors.text, fontSize: 14 }}>{product.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-                {existingProductWarning ? (
-                  <Text style={[styles.createWarningText, { color: colors.statusWarning }]}>
-                    Sản phẩm này đã có trong hệ thống, không thể tạo thêm.
-                  </Text>
-                ) : null}
-
-                <Text style={[styles.createLabel, { color: colors.sub }]}>Mã vạch</Text>
-                <View style={styles.createBarcodeRow}>
-                  <TextInput
-                    style={[
-                      styles.createBarcodeInput,
-                      { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border },
-                    ]}
-                    value={createBarcode}
-                    onChangeText={(text) => {
-                      setCreateBarcode(text)
-                      setCreateBarcodeWarning(null)
-                    }}
-                    placeholder="Mã vạch (tuỳ chọn)"
-                    placeholderTextColor={colors.sub}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    maxLength={50}
-                  />
-                  <TouchableOpacity
-                    style={[styles.createBarcodeScanBtn, { backgroundColor: colors.accent }]}
-                    onPress={openCreateBarcodeScanner}
-                    disabled={isCreatingProduct || isUploadingCreateImage}
-                  >
-                    <Text style={{ color: colors.card, fontSize: 16 }}>📷</Text>
-                  </TouchableOpacity>
-                </View>
-                {createBarcodeWarning ? (
-                  <Text style={[styles.createWarningText, { color: colors.statusWarning }]}>{createBarcodeWarning}</Text>
-                ) : null}
-                <Text style={[styles.createSearchHintMuted, { color: colors.sub }]}>
-                  Hỏi anh/chị chủ xem hàng đã từng được nhập chưa để tránh tạo thừa tên cho cùng 1 sản phẩm
-                </Text>
-
-                <Text style={[styles.createLabel, { color: colors.sub }]}>Ảnh</Text>
-                <View style={styles.createImageWrap}>
-                  {createImageUri ? (
-                    <>
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        onPress={() => setViewingImage({ uri: createImageUri, productId: '' })}
-                      >
-                        <ProductImage uri={createImageUri} style={styles.createImagePreview} />
-                      </TouchableOpacity>
-                      <View style={styles.createImageActions}>
-                        <TouchableOpacity onPress={showCreateImageOptions}>
-                          <Text style={{ color: colors.accent, fontSize: 13 }}>Đổi ảnh</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setCreateImageUri(null)}>
-                          <Text style={{ color: colors.statusWarning, fontSize: 13 }}>Xóa ảnh</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </>
-                  ) : (
-                    <TouchableOpacity
-                      style={[styles.createImagePreview, styles.createImagePlaceholder, { backgroundColor: colors.border }]}
-                      activeOpacity={0.85}
-                      onPress={showCreateImageOptions}
-                    >
-                      <Text style={{ fontSize: 24 }}>📷</Text>
-                      <Text style={{ fontSize: 11, color: colors.sub, marginTop: 4 }}>Thêm ảnh</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-
-                <Text style={[styles.createLabel, { color: colors.sub }]}>Ghi chú</Text>
-                <TextInput
-                  style={[
-                    styles.createInput,
-                    styles.createNotesInput,
-                    { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border },
-                  ]}
-                  value={createNotes}
-                  onChangeText={setCreateNotes}
-                  placeholder="Ghi chú (tuỳ chọn)"
-                  placeholderTextColor={colors.sub}
-                  multiline
-                  maxLength={500}
-                />
-
-                <Text style={[styles.createLabel, { color: colors.sub }]}>Nhóm (Cấp 1)</Text>
-                <Pressable
-                  style={[styles.createSelectBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
-                  onPress={() => {
-                    setShowCreateCatL1((v) => !v)
-                    setShowCreateCatL2(false)
-                  }}
-                >
-                  <Text style={{ color: createCategoryL1Id ? colors.text : colors.sub }}>
-                    {!createCategoryL1Id
-                      ? 'Không phân loại'
-                      : productCategoriesL1.find((c) => c.id === createCategoryL1Id)?.name ?? 'Không phân loại'}
-                  </Text>
-                </Pressable>
-                {showCreateCatL1 && (
-                  <View style={[styles.createOptionsWrap, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-                    <TouchableOpacity
-                      style={[styles.createOptionRow, { borderBottomColor: colors.border }]}
-                      onPress={() => {
-                        setCreateCategoryL1Id(null)
-                        setCreateCategoryL2Id(null)
-                        setShowCreateCatL1(false)
-                      }}
-                    >
-                      <Text style={{ color: colors.text }}>Không phân loại</Text>
-                    </TouchableOpacity>
-                    {productCategoriesL1.map((cat) => (
-                      <TouchableOpacity
-                        key={cat.id}
-                        style={[styles.createOptionRow, { borderBottomColor: colors.border }]}
-                        onPress={() => {
-                          setCreateCategoryL1Id(cat.id)
-                          setCreateCategoryL2Id(null)
-                          setShowCreateCatL1(false)
-                        }}
-                      >
-                        <Text style={{ color: colors.text }}>{cat.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-
-                {!!createCategoryL1Id && (
-                  <>
-                    <Text style={[styles.createLabel, { color: colors.sub }]}>Loại (Cấp 2)</Text>
-                    <Pressable
-                      style={[styles.createSelectBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
-                      onPress={() => {
-                        setShowCreateCatL2((v) => !v)
-                        setShowCreateCatL1(false)
-                      }}
-                    >
-                      <Text style={{ color: createCategoryL2Id ? colors.text : colors.sub }}>
-                        {!createCategoryL2Id
-                          ? 'Không phân loại'
-                          : productCategoriesL2.find((c) => c.id === createCategoryL2Id)?.name ?? 'Không phân loại'}
-                      </Text>
-                    </Pressable>
-                    {showCreateCatL2 && (
-                      <View style={[styles.createOptionsWrap, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-                        <TouchableOpacity
-                          style={[styles.createOptionRow, { borderBottomColor: colors.border }]}
-                          onPress={() => {
-                            setCreateCategoryL2Id(null)
-                            setShowCreateCatL2(false)
-                          }}
-                        >
-                          <Text style={{ color: colors.text }}>Không phân loại</Text>
-                        </TouchableOpacity>
-                        {createCategoryL2Options.map((cat) => (
-                          <TouchableOpacity
-                            key={cat.id}
-                            style={[styles.createOptionRow, { borderBottomColor: colors.border }]}
-                            onPress={() => {
-                              setCreateCategoryL2Id(cat.id)
-                              setShowCreateCatL2(false)
-                            }}
-                          >
-                            <Text style={{ color: colors.text }}>{cat.name}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    )}
-                  </>
-                )}
-
-                <View style={styles.createFormActions}>
-                  <TouchableOpacity
-                    style={[styles.createCancelBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
-                    onPress={closeCreateProductModal}
-                    disabled={isCreatingProduct || isUploadingCreateImage}
-                  >
-                    <Text style={{ color: colors.text, fontWeight: '600' }}>Huỷ</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.createSaveBtn, { backgroundColor: colors.accent }]}
-                    onPress={() => void handleCreateProduct()}
-                    disabled={isCreatingProduct || isUploadingCreateImage || createSaveBlocked}
-                  >
-                    {isCreatingProduct || isUploadingCreateImage ? (
-                      <ActivityIndicator color={colors.card} />
-                    ) : (
-                      <Text style={{ color: colors.card, fontWeight: '700' }}>Lưu</Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
+                <ProductCreateForm onCancel={closeCreateProductModal} onCreated={handleProductCreated} />
               </ScrollView>
             </KeyboardAvoidingView>
           </Pressable>
@@ -1403,6 +1088,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   toggleLabel: { fontSize: 12 },
+  resumeBtn: { marginTop: 8, marginRight: 44, borderRadius: 10, paddingVertical: 10, alignItems: 'center' },
+  resumeBtnText: { fontSize: 14, fontWeight: '700' },
   filterBtn: {
     marginHorizontal: 16,
     marginBottom: 8,
@@ -1498,85 +1185,5 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 28,
     maxHeight: '92%',
-  },
-  createModalTitle: { fontSize: 17, fontWeight: '700', marginBottom: 14 },
-  createLabel: { fontSize: 12, marginBottom: 6, marginTop: 10 },
-  createInput: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
-  createNotesInput: { minHeight: 72, textAlignVertical: 'top' },
-  createBarcodeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  createBarcodeInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
-  createBarcodeScanBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  createImageWrap: { marginTop: 4 },
-  createImagePreview: { width: 96, height: 96, borderRadius: 10 },
-  createImagePlaceholder: { alignItems: 'center', justifyContent: 'center' },
-  createImageActions: { flexDirection: 'row', gap: 16, marginTop: 8 },
-  createSelectBtn: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-  },
-  createOptionsWrap: { borderWidth: 1, borderRadius: 10, marginTop: 6, overflow: 'hidden' },
-  createOptionRow: { paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: StyleSheet.hairlineWidth },
-  createFormActions: { flexDirection: 'row', gap: 10, marginTop: 20, marginBottom: 8 },
-  createCancelBtn: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  createSaveBtn: {
-    flex: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  createSearchNoteAbove: {
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 4,
-  },
-  createSearchHintMuted: {
-    fontSize: 12,
-    lineHeight: 18,
-    marginBottom: 8,
-  },
-  createProductList: {
-    borderWidth: 1,
-    borderRadius: 10,
-    marginBottom: 8,
-    overflow: 'hidden',
-  },
-  createProductRow: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-  },
-  createWarningText: {
-    fontSize: 13,
-    fontWeight: '600',
-    marginBottom: 8,
   },
 })

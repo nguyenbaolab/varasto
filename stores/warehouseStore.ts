@@ -23,6 +23,7 @@ import {
   InternalNote,
   InternalNoteFolder,
 } from '../types'
+import { sameDiscount, type DiscountValue } from '../utils/discountEdit'
 
 /** KI-064 — chặn Realtime location-merge ghi đè khi đang fetch full inventory */
 let allInventoryFetchInFlight = false
@@ -100,13 +101,65 @@ function patchExpiryEntries(
   return loaded ? [...state.expiryEntries, { ...loaded, ...data }] : state.expiryEntries
 }
 
+type LotState = Pick<
+  InventoryEntry,
+  'id' | 'quantity_boxes' | 'is_price_reduced' | 'discount_percent' | 'updated_at'
+>
+
+type LotLists = Pick<
+  WarehouseStore,
+  'inventoryEntries' | 'expiryEntries' | 'discountedEntries' | 'productsScreenEntries'
+>
+
+/** Every loaded list after one lot was re-read or saved. */
+function patchLot(state: LotLists, id: string, data: Partial<InventoryEntry>): LotLists {
+  const apply = (entries: InventoryEntry[]) =>
+    entries.map((entry) => (entry.id === id ? { ...entry, ...data } : entry))
+  let discounted = apply(state.discountedEntries)
+  if (data.is_price_reduced === false) {
+    discounted = discounted.filter((entry) => entry.id !== id)
+  } else if (data.is_price_reduced && !discounted.some((entry) => entry.id === id)) {
+    const loaded = 'product' in data
+      ? (data as InventoryEntry)
+      : [...state.inventoryEntries, ...state.expiryEntries].find((entry) => entry.id === id)
+    if (loaded) discounted = [...discounted, { ...loaded, ...data }]
+  }
+  return {
+    inventoryEntries: apply(state.inventoryEntries),
+    expiryEntries: apply(state.expiryEntries),
+    discountedEntries: discounted,
+    productsScreenEntries: apply(state.productsScreenEntries),
+  }
+}
+
+function withoutLot(state: LotLists, id: string): LotLists {
+  const drop = (entries: InventoryEntry[]) => entries.filter((entry) => entry.id !== id)
+  return {
+    inventoryEntries: drop(state.inventoryEntries),
+    expiryEntries: drop(state.expiryEntries),
+    discountedEntries: drop(state.discountedEntries),
+    productsScreenEntries: drop(state.productsScreenEntries),
+  }
+}
+
 /** Cùng thứ tự với trước: theo tên, trùng tên thì theo id cho ổn định. */
 function byName(a: Product, b: Product): number {
   return a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 }
 
+export type SaveDiscountResult =
+  | { status: 'saved' | 'conflict' | 'empty'; current: LotState }
+  | { status: 'gone' | 'error' }
+
+export type MoveLotResult = { status: 'saved' | 'conflict' | 'empty' | 'gone' | 'error' }
+
+export type AddToOrderResult = 'added' | 'exists' | 'error'
+
 type WarehouseStore = {
   locations: Location[]
+  /** Every location and zone, whatever the current mode; loaded by `fetchPlaces`. */
+  allLocations: Location[]
+  allZones: Zone[]
   selectedLocationId: string | null
   /** F36 — Warehouse ↔ Market; filter locations theo type */
   appMode: 'warehouse' | 'market'
@@ -139,7 +192,6 @@ type WarehouseStore = {
   /** B13.7 — subtitle Settings (Kiểm hàng / Giảm giá / Thông báo hết hạn) */
   settingsSubtitles: {
     stockCheck: string
-    discount: string
     notif: string
   }
   /** B13.9 — entry audit mới nhất (Settings subtitle derived) */
@@ -193,6 +245,26 @@ type WarehouseStore = {
   fetchInventoryByLocationSilent: (locationId: string) => Promise<void>
   fetchAllInventoryEntries: () => Promise<{ error: string | null }>
   fetchDiscountedEntries: () => Promise<{ error: string | null }>
+  /**
+   * Saves a discount the user confirmed. `shown` is what the user was looking at:
+   * if the lot changed since, nothing is written and `current` says what it is now.
+   */
+  saveDiscount: (lotId: string, next: DiscountValue, shown: DiscountValue) => Promise<SaveDiscountResult>
+  fetchPlaces: () => Promise<{ error: string | null }>
+  /**
+   * Moves a whole lot from a warehouse to the shop floor. `units` is what is now
+   * there in pieces; nothing is written if the lot changed since it was shown.
+   */
+  moveLotToMarket: (
+    lotId: string,
+    target: { zone_id: string; tier: number },
+    units: number,
+    shown: { zone_id: string; quantity_boxes: number },
+  ) => Promise<MoveLotResult>
+  /** Draft purchase lists, oldest first; null when they could not be read. */
+  findDraftOrderLists: () => Promise<OrderList[] | null>
+  /** Adds one box of a product unless the list already has it. */
+  addProductToOrderList: (listId: string, productId: string, productName: string) => Promise<AddToOrderResult>
   /** B1 Products — full hoặc theo location; ghi productsScreenEntries */
   fetchProductsScreenEntries: (locationId?: string) => Promise<{ error: string | null }>
   fetchExpiryEntries: () => Promise<{ error: string | null }>
@@ -258,7 +330,6 @@ type WarehouseStore = {
     updates: { id: string; cells: ZoneCell[] }[]
   ) => Promise<{ error: string | null }>
   deleteZone: (id: string) => Promise<boolean>
-  togglePriceReduced: (entryId: string) => Promise<void>
   setProductDiscontinued: (productId: string, isDiscontinued: boolean, reason?: string) => Promise<void>
   toggleDiscontinued: (productId: string) => Promise<void>
   fetchDiscontinuedProducts: () => Promise<void>
@@ -341,6 +412,8 @@ function settleLoad(source: string, error: unknown): { error: string | null } {
 
 export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   locations: [],
+  allLocations: [],
+  allZones: [],
   selectedLocationId: null,
   appMode: 'warehouse',
   zones: [],
@@ -367,7 +440,6 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   loadErrorSeq: 0,
   settingsSubtitles: {
     stockCheck: 'Chưa có hàng đặc biệt',
-    discount: 'Lô đã đánh dấu giảm giá',
     notif: 'Đang tải…',
   },
   latestAuditEntry: null,
@@ -410,7 +482,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
   // B13.7 — logic cũ từ SettingsScreen (query + wording giữ nguyên)
   fetchSettingsSubtitles: async () => {
-    const [stockCheck, discount, notif] = await Promise.all([
+    const [stockCheck, notif] = await Promise.all([
       (async () => {
         const { data: locs, error: locErr } = await supabase
           .from('locations')
@@ -436,17 +508,6 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         return `${checked}/${total} đã kiểm`
       })(),
       (async () => {
-        const { count: total, error } = await supabase
-          .from('inventory_entries')
-          .select('id', { count: 'exact', head: true })
-          .eq('is_price_reduced', true)
-        if (error) throw error
-        // Giống cũ: chỉ đổi text khi có data; không data → giữ giá trị store hiện tại
-        if (total == null) return get().settingsSubtitles.discount
-        const count = total
-        return count > 0 ? `${count} lô đang giảm giá` : 'Chưa có lô giảm giá'
-      })(),
-      (async () => {
         const { data, error } = await supabase
           .from('app_settings')
           .select('notification_enabled, notification_time')
@@ -464,7 +525,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       })(),
     ])
     set({
-      settingsSubtitles: { stockCheck, discount, notif },
+      settingsSubtitles: { stockCheck, notif },
     })
   },
 
@@ -958,10 +1019,61 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     }
   },
 
-  fetchDiscountedEntries: async () => {
+  fetchDiscountedEntries: () => shareLoad('discountedLots', async () => {
     const { data, error } = await fetchLots(LOT_SELECT, (q) => q.eq('is_price_reduced', true))
     if (data) set({ discountedEntries: data })
     return settleLoad('discountedLots', error)
+  }),
+
+  saveDiscount: async (lotId, next, shown) => {
+    const read = () =>
+      supabase
+        .from('inventory_entries')
+        .select('id, quantity_boxes, is_price_reduced, discount_percent, updated_at')
+        .eq('id', lotId)
+        .maybeSingle()
+    const gone = () => {
+      set((s) => withoutLot(s, lotId))
+      return { status: 'gone' } as const
+    }
+
+    // The lot may have changed since it was shown: look before writing.
+    const before = await read()
+    if (before.error) return { status: 'error' }
+    const fresh = before.data as unknown as LotState | null
+    if (!fresh) return gone()
+    const changed = fresh.quantity_boxes <= 0 ? 'empty' : sameDiscount(fresh, shown) ? null : 'conflict'
+    if (changed) {
+      set((s) => patchLot(s, lotId, fresh))
+      return { status: changed, current: fresh }
+    }
+
+    // The same conditions again in the write itself, for a change in between.
+    let query = supabase
+      .from('inventory_entries')
+      .update(next)
+      .eq('id', lotId)
+      .gt('quantity_boxes', 0)
+      .eq('is_price_reduced', fresh.is_price_reduced)
+    query = fresh.discount_percent == null
+      ? query.is('discount_percent', null)
+      : query.eq('discount_percent', fresh.discount_percent)
+    const written = await query.select(LOT_SELECT)
+    if (written.error) return { status: 'error' }
+
+    const saved = (written.data as unknown as InventoryEntry[] | null)?.[0]
+    if (saved) {
+      set((s) => patchLot(s, lotId, saved))
+      return { status: 'saved', current: saved }
+    }
+    const after = await read()
+    if (after.error) return { status: 'error' }
+    const current = after.data as unknown as LotState | null
+    if (!current) return gone()
+    set((s) => patchLot(s, lotId, current))
+    if (current.quantity_boxes <= 0) return { status: 'empty', current }
+    // Nothing differs, so the server refused the write (no permission).
+    return { status: sameDiscount(current, shown) ? 'error' : 'conflict', current }
   },
 
   fetchProductsScreenEntries: async (locationId) => {
@@ -988,10 +1100,81 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     return settleLoad('productsScreenLots', error)
   },
 
+  fetchPlaces: () => shareLoad('places', async () => {
+    const [locations, zones] = await Promise.all([
+      supabase.from('locations').select('*').order('name'),
+      supabase.from('zones').select('*').order('name'),
+    ])
+    const error = locations.error ?? zones.error
+    if (!error) {
+      set({ allLocations: (locations.data ?? []) as Location[], allZones: (zones.data ?? []) as Zone[] })
+    }
+    return settleLoad('places', error)
+  }),
+
+  moveLotToMarket: async (lotId, target, units, shown) => {
+    if (!Number.isInteger(units) || units < 1) return { status: 'error' }
+    const read = () =>
+      supabase.from('inventory_entries').select('id, zone_id, quantity_boxes').eq('id', lotId).maybeSingle()
+    const before = await read()
+    if (before.error) return { status: 'error' }
+    const fresh = before.data as unknown as { zone_id: string; quantity_boxes: number } | null
+    if (!fresh) {
+      set((s) => withoutLot(s, lotId))
+      return { status: 'gone' }
+    }
+    const unchanged = fresh.zone_id === shown.zone_id && fresh.quantity_boxes === shown.quantity_boxes
+    if (fresh.quantity_boxes <= 0 || !unchanged) {
+      set((s) => patchLot(s, lotId, fresh))
+      return { status: fresh.quantity_boxes <= 0 ? 'empty' : 'conflict' }
+    }
+
+    const written = await supabase
+      .from('inventory_entries')
+      .update({ zone_id: target.zone_id, tier: target.tier, quantity_boxes: units })
+      .eq('id', lotId)
+      .eq('zone_id', shown.zone_id)
+      .eq('quantity_boxes', shown.quantity_boxes)
+      .select(LOT_SELECT)
+    if (written.error) return { status: 'error' }
+    const saved = (written.data as unknown as InventoryEntry[] | null)?.[0]
+    if (!saved) return { status: 'error' }
+    set((s) => patchLot(s, lotId, saved))
+    return { status: 'saved' }
+  },
+
+  findDraftOrderLists: async () => {
+    const { data, error } = await supabase
+      .from('order_lists')
+      .select('*')
+      .eq('status', 'draft')
+      .order('created_at')
+    return error ? null : ((data ?? []) as OrderList[])
+  },
+
+  addProductToOrderList: async (listId, productId, productName) => {
+    const { data, error } = await supabase
+      .from('order_items')
+      .select('id')
+      .eq('order_list_id', listId)
+      .eq('product_id', productId)
+      .limit(1)
+    if (error) return 'error'
+    if (data && data.length > 0) return 'exists'
+    const item = await get().addOrderItem({
+      order_list_id: listId,
+      product_id: productId,
+      product_name: productName,
+      quantity_boxes: 1,
+      is_manual: false,
+    })
+    return item ? 'added' : 'error'
+  },
+
   fetchExpiryEntries: () => shareLoad('expiryLots', async () => {
     const { data, error } = await fetchLots(
       `
-        id, product_id, zone_id, quantity_boxes,
+        id, product_id, zone_id, tier, quantity_boxes,
         expiry_date, is_price_reduced, discount_percent,
         updated_at, notes,
         product:products(
@@ -1332,9 +1515,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   updateInventoryEntry: async (id, data) => {
     await supabase.from('inventory_entries').update(data).eq('id', id)
     set((s) => ({
-      inventoryEntries: s.inventoryEntries.map((entry) => (
-        entry.id === id ? { ...entry, ...data } : entry
-      )),
+      ...patchLot(s, id, data),
       expiryEntries: patchExpiryEntries(s, id, data),
     }))
   },
@@ -1545,46 +1726,6 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     await supabase.from('zones').delete().eq('id', id)
     set((s) => ({ zones: s.zones.filter((z) => z.id !== id) }))
     return true
-  },
-
-  togglePriceReduced: async (entryId) => {
-    const { inventoryEntries, expiryEntries } = get()
-    const entry =
-      inventoryEntries.find((e) => e.id === entryId) ??
-      expiryEntries.find((e) => e.id === entryId)
-    if (!entry) return
-    const current = entry.is_price_reduced ?? false
-    const next = !current
-
-    const { data: updated } = await supabase
-      .from('inventory_entries')
-      .update({ is_price_reduced: next })
-      .eq('id', entryId)
-      .select(`
-      id, product_id, zone_id, quantity_boxes,
-      expiry_date, is_price_reduced, discount_percent,
-      updated_at, notes,
-      product:products(
-        id, name, image_url, is_archived, is_discontinued,
-        ignore_expiry_warning, warning_days,
-        low_warning_boxes, low_critical_boxes, updated_at
-      ),
-      zone:zones(id, location_id)
-    `)
-      .single()
-
-    if (!updated) return
-
-    const patched = updated as unknown as InventoryEntry
-
-    set((s) => ({
-      inventoryEntries: s.inventoryEntries.map((e) =>
-        e.id === entryId ? { ...e, ...patched } : e
-      ),
-      expiryEntries: s.expiryEntries.map((e) =>
-        e.id === entryId ? { ...e, ...patched } : e
-      ),
-    }))
   },
 
   setProductDiscontinued: async (productId, isDiscontinued, reason) => {

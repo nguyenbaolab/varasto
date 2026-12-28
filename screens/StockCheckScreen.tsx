@@ -193,7 +193,7 @@ export default function StockCheckScreen() {
           <Text style={{ color: colors.sub }}>← Đóng</Text>
         </TouchableOpacity>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          Kiểm hàng
+          Checklist hàng đặc biệt
         </Text>
         {canWrite ? (
           <TouchableOpacity

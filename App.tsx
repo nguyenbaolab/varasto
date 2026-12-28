@@ -19,12 +19,11 @@ import LoginScreen from './screens/LoginScreen'
 import MapScreen from './screens/MapScreen'
 import ProductsScreen from './screens/ProductsScreen'
 import SettingsScreen from './screens/SettingsScreen'
-import DiscontinuedProductsScreen from './screens/DiscontinuedProductsScreen'
 import LocationManagementScreen from './screens/LocationManagementScreen'
 import CategoryManagementScreen from './screens/CategoryManagementScreen'
 import AddInventoryScreen from './screens/AddInventoryScreen'
 import ProductDetailScreen from './screens/ProductDetailScreen'
-import NotificationsScreen from './screens/NotificationsScreen'
+import TodayScreen from './screens/TodayScreen'
 import BarcodeScannerScreen from './screens/BarcodeScannerScreen'
 import OrderListScreen from './screens/OrderListScreen'
 import OrderDetailScreen from './screens/OrderDetailScreen'
@@ -36,7 +35,7 @@ import DashboardScreen from './screens/DashboardScreen'
 import UserManagementScreen from './screens/UserManagementScreen'
 import InternalNotesScreen from './screens/InternalNotesScreen'
 import StockCheckScreen from './screens/StockCheckScreen'
-import DiscountScreen from './screens/DiscountScreen'
+import DiscountLevelsScreen from './screens/DiscountLevelsScreen'
 import ExpiryAlertScreen from './screens/ExpiryAlertScreen'
 import {
   bootstrapExpiryNotifications,
@@ -49,7 +48,7 @@ const Tab = createBottomTabNavigator()
 const RootStack = createNativeStackNavigator()
 const MapStack = createNativeStackNavigator()
 const ProductsStack = createNativeStackNavigator()
-const NotificationsStack = createNativeStackNavigator()
+const TodayStack = createNativeStackNavigator()
 const OrdersStack = createNativeStackNavigator()
 const SettingsStack = createNativeStackNavigator()
 
@@ -77,14 +76,15 @@ function ProductsStackNavigator() {
   )
 }
 
-function NotificationsStackNavigator() {
+function TodayStackNavigator() {
   return (
-    <NotificationsStack.Navigator screenOptions={{ headerShown: false }}>
-      <NotificationsStack.Screen name="NotificationsMain" component={NotificationsScreen} />
-      <NotificationsStack.Screen name="ProductDetail" component={ProductDetailScreen} />
-      <NotificationsStack.Screen name="AddInventory" component={AddInventoryScreen} />
-      <NotificationsStack.Screen name="AuditLog" component={AuditLogScreen} />
-    </NotificationsStack.Navigator>
+    <TodayStack.Navigator screenOptions={{ headerShown: false }}>
+      <TodayStack.Screen name="TodayMain" component={TodayScreen} />
+      <TodayStack.Screen name="ProductDetail" component={ProductDetailScreen} />
+      <TodayStack.Screen name="AddInventory" component={AddInventoryScreen} />
+      <TodayStack.Screen name="AuditLog" component={AuditLogScreen} />
+      <TodayStack.Screen name="ZonePicker" component={ZonePickerScreen} />
+    </TodayStack.Navigator>
   )
 }
 
@@ -105,14 +105,14 @@ function SettingsStackNavigator() {
       <SettingsStack.Screen name="SettingsMain" component={SettingsScreen} />
       <SettingsStack.Screen name="LocationManagement" component={LocationManagementScreen} />
       <SettingsStack.Screen name="CategoryManagement" component={CategoryManagementScreen} />
-      <SettingsStack.Screen name="DiscontinuedProducts" component={DiscontinuedProductsScreen} />
       <SettingsStack.Screen name="InternalNotes" component={InternalNotesScreen} />
       <SettingsStack.Screen name="StockCheck" component={StockCheckScreen} />
-      <SettingsStack.Screen name="Discount" component={DiscountScreen} />
+      <SettingsStack.Screen name="DiscountLevels" component={DiscountLevelsScreen} />
       <SettingsStack.Screen name="ExpiryAlert" component={ExpiryAlertScreen} />
       <SettingsStack.Screen name="ProductDetail" component={ProductDetailScreen} />
       <SettingsStack.Screen name="Dashboard" component={DashboardScreen} />
-      <SettingsStack.Screen name="NotificationsFromDashboard" component={NotificationsScreen} />
+      <SettingsStack.Screen name="TodayFromDashboard" component={TodayScreen} />
+      <SettingsStack.Screen name="ZonePicker" component={ZonePickerScreen} />
       <SettingsStack.Screen name="UserManagement" component={UserManagementScreen} />
       <SettingsStack.Screen name="AuditLog" component={AuditLogScreen} />
     </SettingsStack.Navigator>
@@ -164,6 +164,12 @@ function TabNavigator() {
       }}
     >
       <Tab.Screen
+        name="Today"
+        component={TodayStackNavigator}
+        listeners={stackTabPressListener}
+        options={{ tabBarLabel: 'Hôm nay', tabBarIcon: () => <Text>📅</Text> }}
+      />
+      <Tab.Screen
         name="Map"
         component={MapStackNavigator}
         listeners={stackTabPressListener}
@@ -183,12 +189,6 @@ function TabNavigator() {
         component={OrdersStackNavigator}
         listeners={stackTabPressListener}
         options={{ tabBarLabel: 'Lấy hàng', tabBarIcon: () => <Text>📋</Text> }}
-      />
-      <Tab.Screen
-        name="Notifications"
-        component={NotificationsStackNavigator}
-        listeners={stackTabPressListener}
-        options={{ tabBarLabel: 'Thông báo', tabBarIcon: () => <Text>🔔</Text> }}
       />
       <Tab.Screen
         name="Settings"
@@ -422,7 +422,8 @@ export default function App() {
       if (__DEV__) console.warn(`[App] warm-cache ${label}:`, err)
     }
 
-    // 8 group độc lập — lỗi 1 group không chặn group khác.
+    // Mỗi group độc lập — lỗi 1 group không chặn group khác.
+    // Tab «Hôm nay» là tab đầu nên tự tải dữ liệu của nó.
     // Chỉ markFetched khi tải được, để lần mở màn sau thử lại.
     const markIfOk = (key: string, ...results: { error: string | null }[]) => {
       if (results.every((r) => !r.error)) store.markFetched(key)
@@ -436,20 +437,6 @@ export default function App() {
       .fetchPickingLists()
       .then(() => store.markFetched('pickingList'))
       .catch((err) => warn('pickingList', err))
-
-    // Danh sách sản phẩm đã tải lúc splash: ensureProducts không tải lại.
-    void store
-      .ensureProducts()
-      .then(async (products) => markIfOk('discountScreen', products, await store.fetchDiscountedEntries()))
-      .catch((err) => warn('discountScreen', err))
-
-    void Promise.all([
-      store.ensureProducts(),
-      store.fetchExpiryEntries(),
-      store.fetchLowStockEntries(),
-    ])
-      .then((results) => markIfOk('notificationsScreen', ...results))
-      .catch((err) => warn('notificationsScreen', err))
 
     void store
       .ensureProducts()

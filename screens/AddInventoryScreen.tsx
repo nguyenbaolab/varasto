@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ActionSheetIOS,
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -15,8 +13,6 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useRoute, useNavigation } from '@react-navigation/native'
-import ImageViewerModal from '../components/ImageViewerModal'
-import ProductImage from '../components/ProductImage'
 import { useThemeStore } from '../stores/themeStore'
 import { useIsReadOnly } from '../stores/authStore'
 import { useWarehouseStore } from '../stores/warehouseStore'
@@ -24,8 +20,8 @@ import { Product } from '../types'
 import { supabase } from '../lib/supabase'
 import { navigateToTabMainFromNestedStack } from '../lib/tabNavigation'
 import { normalizeText } from '../utils/textUtils'
-import { pickImage, uploadProductImage } from '../utils/imageUtils'
 import { checkExpiryInput } from '../utils/dateUtils'
+import ProductCreateForm from '../components/ProductCreateForm'
 import ExpiryDateField from '../components/ExpiryDateField'
 
 type AddInventoryRouteParams = {
@@ -65,10 +61,8 @@ export default function AddInventoryScreen() {
     fetchCategories,
     productCategoriesL1,
     productCategoriesL2,
-    addProduct,
     addInventoryEntry,
     updateInventoryEntry,
-    updateProductImage,
     searchByBarcode,
     lookupProductByBarcode,
     checkBarcodeConflict,
@@ -90,22 +84,12 @@ export default function AddInventoryScreen() {
   const [isSaving, setIsSaving] = useState(false)
 
   const [showCreateProduct, setShowCreateProduct] = useState(false)
-  const [newProductName, setNewProductName] = useState('')
-  const [newProductNote, setNewProductNote] = useState('')
-  const [isCreatingProduct, setIsCreatingProduct] = useState(false)
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(initialZoneId ?? null)
   const [selectedTier, setSelectedTier] = useState<number | null>(initialTierId ?? tier ?? null)
   const [showZoneOptions, setShowZoneOptions] = useState(false)
   const [zoneSearch, setZoneSearch] = useState('')
   const [showTierOptions, setShowTierOptions] = useState(false)
 
-  const [newCategoryL1Id, setNewCategoryL1Id] = useState<string | null>(null)
-  const [newCategoryL2Id, setNewCategoryL2Id] = useState<string | null>(null)
-  const [showNewCatL1, setShowNewCatL1] = useState(false)
-  const [showNewCatL2, setShowNewCatL2] = useState(false)
-  const [newProductImageUri, setNewProductImageUri] = useState<string | null>(null)
-  const [isUploadingNewProductImage, setIsUploadingNewProductImage] = useState(false)
-  const [viewingNewProductImage, setViewingNewProductImage] = useState(false)
 
   const scrollRef = useRef<ScrollView>(null)
 
@@ -137,53 +121,6 @@ export default function AddInventoryScreen() {
         void handleProductBarcodeScan(barcode)
       },
     })
-  }
-
-  function openCreateProductForm() {
-    setNewProductName(searchQuery.trim())
-    setNewCategoryL1Id(null)
-    setNewCategoryL2Id(null)
-    setShowNewCatL1(false)
-    setShowNewCatL2(false)
-    setShowCreateProduct(true)
-  }
-
-  function closeCreateProductForm() {
-    setShowCreateProduct(false)
-    setNewProductName('')
-    setNewProductNote('')
-    setNewCategoryL1Id(null)
-    setNewCategoryL2Id(null)
-    setShowNewCatL1(false)
-    setShowNewCatL2(false)
-    setNewProductImageUri(null)
-    setViewingNewProductImage(false)
-  }
-
-  function showNewProductImageOptions() {
-    const pick = async (source: 'camera' | 'library') => {
-      const uri = await pickImage(source)
-      if (uri) setNewProductImageUri(uri)
-    }
-
-    const options = ['Chụp ảnh', 'Chọn từ thư viện', 'Hủy']
-    const cancelButtonIndex = 2
-
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        { options, cancelButtonIndex },
-        (buttonIndex) => {
-          if (buttonIndex === 0) void pick('camera')
-          else if (buttonIndex === 1) void pick('library')
-        },
-      )
-    } else {
-      Alert.alert('Chọn ảnh', undefined, [
-        { text: 'Chụp ảnh', onPress: () => void pick('camera') },
-        { text: 'Chọn từ thư viện', onPress: () => void pick('library') },
-        { text: 'Hủy', style: 'cancel' },
-      ])
-    }
   }
 
   useEffect(() => {
@@ -223,11 +160,6 @@ export default function AddInventoryScreen() {
     return products.filter((p) => normalizeText(p.name).includes(query))
   }, [products, searchQuery])
   const isSearching = searchQuery.trim().length > 0
-
-  const newCategoryL2Options = useMemo(() => {
-    if (!newCategoryL1Id) return []
-    return productCategoriesL2.filter((c) => c.level1_id === newCategoryL1Id)
-  }, [newCategoryL1Id, productCategoriesL2])
 
   const selectedCategoryReadonly = useMemo(() => {
     if (!selectedProduct || showCreateProduct) return null
@@ -279,57 +211,6 @@ export default function AddInventoryScreen() {
       setSelectedTier(null)
     }
   }, [selectedZone, availableTiers, selectedTier])
-
-  async function handleCreateProduct() {
-    if (!newProductName.trim()) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên sản phẩm mới.')
-      return
-    }
-
-    setIsCreatingProduct(true)
-    const created = await addProduct({
-      name: newProductName.trim(),
-      notes: newProductNote.trim() || undefined,
-      warning_days: 30,
-      is_archived: false,
-      category_level1_id: newCategoryL1Id ?? null,
-      category_level2_id: newCategoryL1Id ? (newCategoryL2Id ?? null) : null,
-    })
-
-    if (!created) {
-      setIsCreatingProduct(false)
-      Alert.alert('Lỗi', 'Không thể tạo sản phẩm mới.')
-      return
-    }
-
-    let productToSelect = created
-    if (newProductImageUri) {
-      try {
-        setIsUploadingNewProductImage(true)
-        const url = await uploadProductImage(created.id, newProductImageUri)
-        await updateProductImage(created.id, url)
-        productToSelect = { ...created, image_url: url }
-      } catch {
-        Alert.alert('Lưu ý', 'Tạo sản phẩm thành công nhưng không thể tải ảnh lên.')
-      } finally {
-        setIsUploadingNewProductImage(false)
-      }
-    }
-
-    setIsCreatingProduct(false)
-    setNewProductImageUri(null)
-
-    // Store đã được update trực tiếp trong addProduct
-    setSelectedProduct(productToSelect)
-    setSearchQuery('')
-    setShowCreateProduct(false)
-    setNewProductName('')
-    setNewProductNote('')
-    setNewCategoryL1Id(null)
-    setNewCategoryL2Id(null)
-    setShowNewCatL1(false)
-    setShowNewCatL2(false)
-  }
 
   async function handleSaveInventory() {
     if (!selectedProduct) {
@@ -630,10 +511,6 @@ export default function AddInventoryScreen() {
                 setSelectedProduct(null)
                 setSearchQuery('')
                 setLotBarcode('')
-                setNewCategoryL1Id(null)
-                setNewCategoryL2Id(null)
-                setShowNewCatL1(false)
-                setShowNewCatL2(false)
               }}
             >
               <Text style={[styles.clearSelectedText, { color: colors.sub }]}>✕</Text>
@@ -665,7 +542,7 @@ export default function AddInventoryScreen() {
             {filteredProducts.length > 0 && (
               <TouchableOpacity
                 style={[styles.createInlineRow, { borderTopColor: colors.border, backgroundColor: colors.bg }]}
-                onPress={() => openCreateProductForm()}
+                onPress={() => setShowCreateProduct(true)}
               >
                 <Text style={[styles.createInlineText, { color: colors.accent }]} numberOfLines={2}>
                   {`+ Tạo mới '${searchQuery.trim()}'`}
@@ -677,13 +554,7 @@ export default function AddInventoryScreen() {
                 <Text style={[styles.emptyProductText, { color: colors.sub }]}>Không tìm thấy sản phẩm phù hợp.</Text>
                 <TouchableOpacity
                   style={[styles.createBtn, { backgroundColor: colors.accent }]}
-                  onPress={() => {
-                    if (showCreateProduct) {
-                      setShowCreateProduct(false)
-                    } else {
-                      openCreateProductForm()
-                    }
-                  }}
+                  onPress={() => setShowCreateProduct((shown) => !shown)}
                 >
                   <Text style={[styles.createBtnText, { color: colors.card }]}>Tạo sản phẩm mới</Text>
                 </TouchableOpacity>
@@ -741,156 +612,16 @@ export default function AddInventoryScreen() {
 
         {showCreateProduct && (
           <View style={[styles.createWrap, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <Text style={[styles.label, { color: colors.sub }]}>Tên sản phẩm mới *</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
-              value={newProductName}
-              onChangeText={setNewProductName}
-              placeholder="VD: Milk Tea"
-              placeholderTextColor={colors.sub}
-              maxLength={200}
-            />
-
-            <Text style={[styles.label, { color: colors.sub }]}>Nhóm (Cấp 1)</Text>
-            <Pressable
-              style={[styles.selectBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
-              onPress={() => {
-                setShowNewCatL1((v) => !v)
-                setShowNewCatL2(false)
+            <ProductCreateForm
+              initialName={searchQuery.trim()}
+              saveLabel="Tạo và chọn sản phẩm"
+              onCancel={() => setShowCreateProduct(false)}
+              onCreated={(product) => {
+                setSelectedProduct(product)
+                setSearchQuery('')
+                setShowCreateProduct(false)
               }}
-            >
-              <Text style={{ color: newCategoryL1Id ? colors.text : colors.sub }}>
-                {!newCategoryL1Id
-                  ? 'Không phân loại'
-                  : productCategoriesL1.find((c) => c.id === newCategoryL1Id)?.name ?? 'Không phân loại'}
-              </Text>
-            </Pressable>
-            {showNewCatL1 && (
-              <View style={[styles.optionsWrap, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-                <TouchableOpacity
-                  style={[styles.optionRow, { borderBottomColor: colors.border }]}
-                  onPress={() => {
-                    setNewCategoryL1Id(null)
-                    setNewCategoryL2Id(null)
-                    setShowNewCatL1(false)
-                  }}
-                >
-                  <Text style={{ color: colors.text }}>Không phân loại</Text>
-                </TouchableOpacity>
-                {productCategoriesL1.map((cat) => (
-                  <TouchableOpacity
-                    key={cat.id}
-                    style={[styles.optionRow, { borderBottomColor: colors.border }]}
-                    onPress={() => {
-                      setNewCategoryL1Id(cat.id)
-                      setNewCategoryL2Id(null)
-                      setShowNewCatL1(false)
-                    }}
-                  >
-                    <Text style={{ color: colors.text }}>{cat.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {!!newCategoryL1Id && (
-              <>
-                <Text style={[styles.label, { color: colors.sub }]}>Loại (Cấp 2)</Text>
-                <Pressable
-                  style={[styles.selectBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
-                  onPress={() => {
-                    setShowNewCatL2((v) => !v)
-                    setShowNewCatL1(false)
-                  }}
-                >
-                  <Text style={{ color: newCategoryL2Id ? colors.text : colors.sub }}>
-                    {!newCategoryL2Id
-                      ? 'Không phân loại'
-                      : productCategoriesL2.find((c) => c.id === newCategoryL2Id)?.name ?? 'Không phân loại'}
-                  </Text>
-                </Pressable>
-                {showNewCatL2 && (
-                  <View style={[styles.optionsWrap, { backgroundColor: colors.bg, borderColor: colors.border }]}>
-                    <TouchableOpacity
-                      style={[styles.optionRow, { borderBottomColor: colors.border }]}
-                      onPress={() => {
-                        setNewCategoryL2Id(null)
-                        setShowNewCatL2(false)
-                      }}
-                    >
-                      <Text style={{ color: colors.text }}>Không phân loại</Text>
-                    </TouchableOpacity>
-                    {newCategoryL2Options.map((cat) => (
-                      <TouchableOpacity
-                        key={cat.id}
-                        style={[styles.optionRow, { borderBottomColor: colors.border }]}
-                        onPress={() => {
-                          setNewCategoryL2Id(cat.id)
-                          setShowNewCatL2(false)
-                        }}
-                      >
-                        <Text style={{ color: colors.text }}>{cat.name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-              </>
-            )}
-
-            <Text style={[styles.label, { color: colors.sub }]}>Ghi chú sản phẩm</Text>
-            <TextInput
-              style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
-              value={newProductNote}
-              onChangeText={setNewProductNote}
-              placeholder="Optional"
-              placeholderTextColor={colors.sub}
-              maxLength={500}
             />
-
-            <View style={styles.newProductImageWrap}>
-              {newProductImageUri ? (
-                <>
-                  <TouchableOpacity activeOpacity={0.85} onPress={() => setViewingNewProductImage(true)}>
-                    <ProductImage uri={newProductImageUri} style={styles.newProductImagePreview} />
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={showNewProductImageOptions} style={styles.newProductChangeImageBtn}>
-                    <Text style={{ color: colors.accent, fontSize: 13 }}>Đổi ảnh</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <TouchableOpacity
-                  style={[styles.newProductImagePreview, styles.newProductImagePlaceholder, { backgroundColor: colors.border }]}
-                  activeOpacity={0.85}
-                  onPress={showNewProductImageOptions}
-                >
-                  <Text style={{ fontSize: 24 }}>📷</Text>
-                  <Text style={{ fontSize: 11, color: colors.sub, marginTop: 4 }}>Thêm ảnh</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            <View style={styles.createFormActions}>
-              <TouchableOpacity
-                style={[styles.cancelCreateBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
-                onPress={closeCreateProductForm}
-                disabled={isCreatingProduct || isUploadingNewProductImage}
-              >
-                <Text style={{ color: colors.text, fontWeight: '600' }}>Hủy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.submitCreateBtn, { backgroundColor: colors.accent, flex: 1 }]}
-                onPress={handleCreateProduct}
-                disabled={isCreatingProduct || isUploadingNewProductImage}
-              >
-                {isUploadingNewProductImage ? (
-                  <ActivityIndicator color={colors.card} />
-                ) : (
-                  <Text style={[styles.submitCreateText, { color: colors.card }]}>
-                    {isCreatingProduct ? 'Đang tạo...' : 'Tạo và chọn sản phẩm'}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
           </View>
         )}
 
@@ -938,11 +669,6 @@ export default function AddInventoryScreen() {
         <Text style={[styles.saveBtnText, { color: colors.card }]}>{isSaving ? 'Đang lưu...' : 'Lưu'}</Text>
       </TouchableOpacity>
       </KeyboardAvoidingView>
-
-      <ImageViewerModal
-        uri={viewingNewProductImage && newProductImageUri ? newProductImageUri : null}
-        onClose={() => setViewingNewProductImage(false)}
-      />
     </SafeAreaView>
   )
 }
@@ -1207,44 +933,6 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 10,
     marginBottom: 12,
-  },
-  newProductImageWrap: {
-    alignItems: 'center',
-    marginVertical: 12,
-  },
-  newProductImagePreview: {
-    width: 80,
-    height: 80,
-    borderRadius: 8,
-  },
-  newProductImagePlaceholder: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  newProductChangeImageBtn: {
-    marginTop: 6,
-  },
-  createFormActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 4,
-  },
-  cancelCreateBtn: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitCreateBtn: {
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  submitCreateText: {
-    fontWeight: '700',
   },
   saveBtn: {
     margin: 16,

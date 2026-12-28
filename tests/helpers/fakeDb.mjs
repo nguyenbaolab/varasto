@@ -2,9 +2,26 @@
 // loads, a server-side row cap, and failures on chosen requests.
 export function fakeDb(tables, { maxRows = 1000, failRequest, onRequest } = {}) {
   const requests = []
+  /** Every insert, update and delete that reached the server. */
+  const writes = []
   function from(table) {
     const state = { filters: [], order: null, limit: null, count: false, head: false }
     const builder = {
+      insert(payload) {
+        state.insert = payload
+        return builder
+      },
+      update(patch) {
+        state.update = patch
+        return builder
+      },
+      delete() {
+        state.remove = true
+        return builder
+      },
+      single() {
+        return builder.maybeSingle()
+      },
       select(columns, options = {}) {
         state.columns = columns
         state.count = options.count === 'exact'
@@ -46,6 +63,19 @@ export function fakeDb(tables, { maxRows = 1000, failRequest, onRequest } = {}) 
       onRequest?.(request, tables)
       if (failRequest?.(request)) return { data: null, error: { message: 'boom' }, count: null }
       let rows = (tables[table] ?? []).filter((row) => state.filters.every((keep) => keep(row)))
+      if (state.insert) {
+        const added = [state.insert].flat().map((row, i) => ({ id: `new-${writes.length}-${i}`, ...row }))
+        ;(tables[table] ??= []).push(...added)
+        writes.push({ table, type: 'insert', rows: added })
+        rows = added
+      } else if (state.update) {
+        for (const row of rows) Object.assign(row, state.update)
+        writes.push({ table, type: 'update', patch: state.update, ids: rows.map((row) => row.id) })
+        rows = rows.map((row) => ({ ...row }))
+      } else if (state.remove) {
+        tables[table] = (tables[table] ?? []).filter((row) => !rows.includes(row))
+        writes.push({ table, type: 'delete', ids: rows.map((row) => row.id) })
+      }
       const count = state.count ? rows.length : null
       if (state.order) {
         rows = [...rows].sort((a, b) => String(a[state.order]).localeCompare(String(b[state.order])))
@@ -55,7 +85,7 @@ export function fakeDb(tables, { maxRows = 1000, failRequest, onRequest } = {}) 
     }
     return builder
   }
-  return { from, requests }
+  return { from, requests, writes }
 }
 
 /** Deterministic ids that do not sort in insertion order. */

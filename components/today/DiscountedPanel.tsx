@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
@@ -11,33 +11,27 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import { useNavigation } from '@react-navigation/native'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as Print from 'expo-print'
 import * as Sharing from 'expo-sharing'
-import FilterModal, { formatFilterSummary, type FilterMode } from '../components/FilterModal'
-import ImageViewerModal from '../components/ImageViewerModal'
-import ProductImage from '../components/ProductImage'
-import { thumbnailUrl } from '../utils/thumbnails'
-import { useCanWrite } from '../stores/authStore'
-import { useThemeStore } from '../stores/themeStore'
-import { useWarehouseStore } from '../stores/warehouseStore'
-import { supabase } from '../lib/supabase'
-import { isoExpiryToDisplay } from '../utils/dateUtils'
-import { normalizeText } from '../utils/textUtils'
-import type { InventoryEntry, Location, Product, Zone } from '../types'
+
+import ProductImage from '../ProductImage'
+import { thumbnailUrl } from '../../utils/thumbnails'
+import { useThemeStore } from '../../stores/themeStore'
+import { useWarehouseStore } from '../../stores/warehouseStore'
+import { isoExpiryToDisplay } from '../../utils/dateUtils'
+import { normalizeText } from '../../utils/textUtils'
+import { parsePercentInput, discountValueOf } from '../../utils/discountEdit'
+import { currentDiscountPercent } from '../../utils/discountSuggestion'
+import type { InventoryEntry, Product } from '../../types'
 
 const NUM_COLUMNS = 3
 const CARD_MARGIN = 6
 const SCREEN_WIDTH = Dimensions.get('window').width
 const CARD_WIDTH = (SCREEN_WIDTH - CARD_MARGIN * (NUM_COLUMNS + 1) * 2) / NUM_COLUMNS
 
-/** B13 — key TTL trong warehouseStore.fetchTimestamps */
-const TTL_DISCOUNT_SCREEN = 'discountScreen'
-const FOCUS_FETCH_TTL_MS = 30_000
-
-type DiscountCardItem = {
+export type DiscountCardItem = {
   entry: InventoryEntry
   product: Product
 }
@@ -60,34 +54,35 @@ async function fetchImageAsBase64(url: string, uniqueKey: string): Promise<strin
   }
 }
 
-export default function DiscountScreen() {
+type Props = {
+  /** Discounted lots with stock left, already narrowed by the filter and search. */
+  items: DiscountCardItem[]
+  /** Text of the active place filter, or null. */
+  filterLabel: string | null
+  emptyText: string
+  canWrite: boolean
+  /** Extra % now due for a lot, if any. */
+  deeperPercent: (entry: InventoryEntry) => number | null
+  onEdit: (item: DiscountCardItem) => void
+  onOpenProduct: (productId: string) => void
+  onZoom: (url: string) => void
+}
+
+/** Every lot on discount, with the PDF list and adding lots by hand. */
+export default function DiscountedPanel({
+  items: discountedItems,
+  filterLabel,
+  emptyText,
+  canWrite,
+  deeperPercent,
+  onEdit,
+  onOpenProduct,
+  onZoom,
+}: Props) {
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
-  const canWrite = useCanWrite()
-  const {
-    inventoryEntries,
-    discountedEntries,
-    products,
-    ensureProducts,
-    fetchDiscountedEntries,
-    fetchProductLots,
-    fetchInventoryByZone,
-    updateInventoryEntry,
-    lookupProductByBarcode,
-  } = useWarehouseStore()
-
-  const [loading, setLoading] = useState(true)
-  const [searchQuery, setSearchQuery] = useState('')
-  const [filterModalOpen, setFilterModalOpen] = useState(false)
-  const [filterMode, setFilterMode] = useState<FilterMode>('all')
-  const [filterLocationId, setFilterLocationId] = useState<string | null>(null)
-  const [filterZoneId, setFilterZoneId] = useState<string | null>(null)
-  const [filterLocations, setFilterLocations] = useState<Location[]>([])
-  const [zonesForFilterLoc, setZonesForFilterLoc] = useState<Zone[]>([])
-  const [modeZoneIds, setModeZoneIds] = useState<Set<string> | null>(null)
-  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null)
-  const [editingEntry, setEditingEntry] = useState<InventoryEntry | null>(null)
-  const [discountInput, setDiscountInput] = useState('')
+  const { inventoryEntries, products, fetchProductLots, saveDiscount, lookupProductByBarcode } =
+    useWarehouseStore()
   const [isExporting, setIsExporting] = useState(false)
 
   // Modal thêm SP vào giảm giá
@@ -99,8 +94,6 @@ export default function DiscountScreen() {
   const [isApplyingAdd, setIsApplyingAdd] = useState(false)
   const [addLots, setAddLots] = useState<InventoryEntry[]>([])
   const [addLotsLoading, setAddLotsLoading] = useState(false)
-
-  const filterModeMountedRef = useRef(false)
 
   function resetAddModal() {
     setAddModalVisible(false)
@@ -158,177 +151,6 @@ export default function DiscountScreen() {
     })
   }
 
-  /** Quét barcode → điền tên SP vào ô search list */
-  async function handleSearchBarcodeScan(barcode: string) {
-    const lookedUp = await lookupProductByBarcode(barcode)
-    if (lookedUp?.product) {
-      setSearchQuery(lookedUp.product.name)
-    } else {
-      Alert.alert('Không tìm thấy', 'Không có sản phẩm nào khớp mã vạch này.')
-    }
-  }
-
-  async function handleSaveDiscount() {
-    if (!editingEntry) return
-    const val = parseFloat(discountInput)
-    if (Number.isNaN(val) || val < 0 || val > 100) {
-      Alert.alert('Không hợp lệ', 'Phần trăm giảm giá phải từ 0 đến 100.')
-      return
-    }
-    await updateInventoryEntry(editingEntry.id, { discount_percent: val })
-    setEditingEntry(null)
-    setDiscountInput('')
-  }
-
-  useFocusEffect(
-    useCallback(() => {
-      const { shouldRefetch, markFetched } = useWarehouseStore.getState()
-      // TTL còn hiệu lực — data store coi như mới; tắt spinner (KI-089 / warm-cache)
-      if (!shouldRefetch(TTL_DISCOUNT_SCREEN, FOCUS_FETCH_TTL_MS)) {
-        setLoading(false)
-        return
-      }
-
-      let cancelled = false
-      void (async () => {
-        setLoading(true)
-        const products = await ensureProducts()
-        const discounted = await fetchDiscountedEntries()
-        if (!products.error && !discounted.error) markFetched(TTL_DISCOUNT_SCREEN)
-        if (!cancelled) setLoading(false)
-      })()
-
-      return () => {
-        cancelled = true
-      }
-    }, [fetchDiscountedEntries, ensureProducts]),
-  )
-
-  useEffect(() => {
-    let cancelled = false
-    async function loadFilterLocations() {
-      let query = supabase.from('locations').select('*').order('name')
-      if (filterMode !== 'all') query = query.eq('type', filterMode)
-      const { data } = await query
-      if (!cancelled) setFilterLocations((data as Location[]) ?? [])
-    }
-    void loadFilterLocations()
-    return () => {
-      cancelled = true
-    }
-  }, [filterMode])
-
-  useEffect(() => {
-    if (!filterModeMountedRef.current) {
-      filterModeMountedRef.current = true
-      return
-    }
-    setFilterLocationId(null)
-    setFilterZoneId(null)
-  }, [filterMode])
-
-  useEffect(() => {
-    if (filterMode === 'all' || filterLocationId) {
-      setModeZoneIds(null)
-      return
-    }
-    const locIds = filterLocations.map((l) => l.id)
-    if (locIds.length === 0) {
-      setModeZoneIds(new Set())
-      return
-    }
-    let cancelled = false
-    void supabase
-      .from('zones')
-      .select('id')
-      .in('location_id', locIds)
-      .then(({ data }) => {
-        if (!cancelled) setModeZoneIds(new Set(((data as { id: string }[]) ?? []).map((z) => z.id)))
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [filterMode, filterLocations, filterLocationId])
-
-  useEffect(() => {
-    if (filterLocationId) return
-    void fetchDiscountedEntries()
-  }, [filterLocationId, fetchDiscountedEntries])
-
-  useEffect(() => {
-    if (!filterLocationId) {
-      setZonesForFilterLoc([])
-      return
-    }
-    let cancelled = false
-    void supabase
-      .from('zones')
-      .select('*')
-      .eq('location_id', filterLocationId)
-      .order('name')
-      .then(({ data }) => {
-        if (!cancelled) setZonesForFilterLoc((data as Zone[]) ?? [])
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [filterLocationId])
-
-  useEffect(() => {
-    if (!filterLocationId || zonesForFilterLoc.length === 0) return
-    void Promise.all(zonesForFilterLoc.map((z) => fetchInventoryByZone(z.id)))
-  }, [filterLocationId, zonesForFilterLoc, fetchInventoryByZone])
-
-  const locationZoneSet = useMemo(() => {
-    if (!filterLocationId) return null
-    return new Set(zonesForFilterLoc.map((z) => z.id))
-  }, [filterLocationId, zonesForFilterLoc])
-
-  const filterSummary = formatFilterSummary({
-    mode: filterMode,
-    locationId: filterLocationId,
-    zoneId: filterZoneId,
-    locations: filterLocations,
-    zones: zonesForFilterLoc,
-  })
-
-  const hasActiveFilter = filterMode !== 'all' || filterLocationId !== null || filterZoneId !== null
-  const filterLabel = hasActiveFilter ? filterSummary : null
-
-  const scopedEntries = useMemo(() => {
-    if (filterZoneId) {
-      return discountedEntries.filter((e) => e.zone_id === filterZoneId)
-    }
-    if (locationZoneSet) {
-      return discountedEntries.filter((e) => locationZoneSet.has(e.zone_id))
-    }
-    if (modeZoneIds) {
-      return discountedEntries.filter((e) => modeZoneIds.has(e.zone_id))
-    }
-    return discountedEntries
-  }, [discountedEntries, locationZoneSet, filterZoneId, modeZoneIds])
-
-  const discountedItems = useMemo(() => {
-    const q = normalizeText(searchQuery.trim())
-    const items: DiscountCardItem[] = []
-    for (const entry of scopedEntries) {
-      if (entry.is_price_reduced !== true) continue
-      const product =
-        entry.product ?? products.find((p) => p.id === entry.product_id) ?? null
-      if (!product || product.is_archived) continue
-      items.push({ entry, product })
-    }
-    const filtered = q
-      ? items.filter((item) => normalizeText(item.product.name).includes(q))
-      : items
-    return filtered.sort((a, b) => {
-      const da = a.entry.expiry_date ? new Date(a.entry.expiry_date).getTime() : Infinity
-      const db = b.entry.expiry_date ? new Date(b.entry.expiry_date).getTime() : Infinity
-      if (da !== db) return da - db
-      return a.product.name.localeCompare(b.product.name)
-    })
-  }, [scopedEntries, products, searchQuery])
-
   const addProductSuggestions = useMemo(() => {
     const q = normalizeText(addSearchText.trim())
     return products
@@ -347,7 +169,7 @@ export default function DiscountScreen() {
       setAddLotsLoading(true)
       const lots = await fetchProductLots(addSelectedProduct.id)
       if (!cancelled) {
-        setAddLots(lots)
+        setAddLots(lots.filter((lot) => lot.quantity_boxes > 0))
         setAddLotsLoading(false)
       }
     })()
@@ -359,31 +181,25 @@ export default function DiscountScreen() {
   async function handleApplyAddDiscount() {
     if (!addSelectedProduct || addSelectedLotIds.size === 0 || isApplyingAdd) return
 
-    const raw = addDiscountPercent.trim()
-    let pct: number | null = null
-    if (raw !== '') {
-      const val = parseFloat(raw)
-      if (Number.isNaN(val) || val < 0 || val > 100) {
-        Alert.alert('Không hợp lệ', 'Phần trăm giảm giá phải từ 0 đến 100.')
-        return
-      }
-      pct = val
+    const input = parsePercentInput(addDiscountPercent)
+    if (input.error !== null) {
+      Alert.alert('Không hợp lệ', input.error)
+      return
     }
 
     setIsApplyingAdd(true)
-    try {
-      for (const entryId of addSelectedLotIds) {
-        await updateInventoryEntry(entryId, {
-          is_price_reduced: true,
-          discount_percent: pct,
-        })
-      }
-      resetAddModal()
-      await fetchDiscountedEntries()
-    } catch {
-      Alert.alert('Lỗi', 'Không thể áp dụng giảm giá. Vui lòng thử lại.')
-    } finally {
-      setIsApplyingAdd(false)
+    let failed = 0
+    for (const lot of addLots.filter((entry) => addSelectedLotIds.has(entry.id))) {
+      const result = await saveDiscount(
+        lot.id,
+        { is_price_reduced: true, discount_percent: input.percent },
+        discountValueOf(lot),
+      )
+      if (result.status !== 'saved') failed += 1
+    }
+    resetAddModal()
+    if (failed > 0) {
+      Alert.alert('Chưa lưu hết', `${failed} lô không lưu được (vừa bị đổi, hết hàng hoặc lỗi mạng).`)
     }
   }
 
@@ -496,50 +312,27 @@ export default function DiscountScreen() {
   const renderCard = useCallback(
     ({ item }: { item: DiscountCardItem }) => {
       const { entry, product } = item
-      const discountPercent =
-        entry.discount_percent == null ? null : Number(entry.discount_percent)
-      const discountLabel =
-        discountPercent != null && Number.isFinite(discountPercent) && discountPercent > 0
-          ? `Giảm ${discountPercent}%`
-          : 'Đã giảm giá'
+      const percent = currentDiscountPercent(entry)
+      const deeper = canWrite ? deeperPercent(entry) : null
 
       return (
         <TouchableOpacity
           style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}
           activeOpacity={0.8}
-          onPress={() => navigation.navigate('ProductDetail', { productId: product.id })}
+          onPress={() => onOpenProduct(product.id)}
         >
           <View style={styles.cardImageWrap}>
             {product.image_url ? (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => setZoomImageUrl(product.image_url ?? null)}
-              >
+              <TouchableOpacity activeOpacity={0.85} onPress={() => onZoom(product.image_url!)}>
                 <ProductImage uri={product.image_url} style={styles.cardImage} />
               </TouchableOpacity>
             ) : (
-              <View
-                style={[
-                  styles.cardImage,
-                  styles.cardImagePlaceholder,
-                  { backgroundColor: colors.border },
-                ]}
-              >
+              <View style={[styles.cardImage, styles.cardImagePlaceholder, { backgroundColor: colors.border }]}>
                 <Text style={{ fontSize: 24 }}>📷</Text>
               </View>
             )}
             {canWrite ? (
-              <TouchableOpacity
-                style={styles.editBtn}
-                onPress={() => {
-                  setEditingEntry(item.entry)
-                  setDiscountInput(
-                    item.entry.discount_percent != null && item.entry.discount_percent > 0
-                      ? String(item.entry.discount_percent)
-                      : '',
-                  )
-                }}
-              >
+              <TouchableOpacity style={styles.editBtn} onPress={() => onEdit(item)} accessibilityLabel="Sửa giảm giá">
                 <Text style={{ fontSize: 14 }}>✏️</Text>
               </TouchableOpacity>
             ) : null}
@@ -549,13 +342,18 @@ export default function DiscountScreen() {
               {product.name}
             </Text>
             <View style={[styles.discountBadge, { backgroundColor: '#F97316' + '26' }]}>
-              <Text style={styles.discountBadgeText}>{discountLabel}</Text>
+              <Text style={styles.discountBadgeText}>{percent === null ? 'Đã giảm giá' : `Giảm ${percent}%`}</Text>
             </View>
+            {deeper !== null ? (
+              <TouchableOpacity style={[styles.deeperBtn, { backgroundColor: colors.accent }]} onPress={() => onEdit(item)}>
+                <Text style={styles.deeperText}>Giảm thêm lên {deeper}%</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </TouchableOpacity>
       )
     },
-    [canWrite, colors, navigation],
+    [canWrite, colors, deeperPercent, onEdit, onOpenProduct, onZoom],
   )
 
   const renderAddProductSuggestion = useCallback(
@@ -644,26 +442,18 @@ export default function DiscountScreen() {
   )
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
+    <View style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity
-          style={[styles.headerBtn, { backgroundColor: colors.card }]}
-          onPress={() => navigation.goBack()}
-        >
-          <Text style={{ color: colors.sub }}>← Đóng</Text>
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          🏷️ Hàng giảm giá
-        </Text>
+        <Text style={[styles.count, { color: colors.sub }]}>{discountedItems.length} lô đang giảm giá</Text>
         <TouchableOpacity
           onPress={() => void handleExportPDF()}
           disabled={isExporting || discountedItems.length === 0}
-          style={styles.exportBtn}
+          style={[styles.headerBtn, { backgroundColor: colors.card }]}
         >
           {isExporting ? (
             <ActivityIndicator size="small" color={colors.accent} />
           ) : (
-            <Text style={{ fontSize: 16 }}>📄</Text>
+            <Text style={{ color: colors.text }}>📄 PDF</Text>
           )}
         </TouchableOpacity>
         {canWrite ? (
@@ -671,172 +461,22 @@ export default function DiscountScreen() {
             style={[styles.headerBtn, { backgroundColor: colors.card }]}
             onPress={() => setAddModalVisible(true)}
           >
-            <Text style={{ fontSize: 18, color: colors.text }}>＋</Text>
+            <Text style={{ color: colors.text }}>＋ Thêm lô</Text>
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity
-          style={[styles.headerBtn, { backgroundColor: colors.card }]}
-          onPress={() => setFilterModalOpen(true)}
-        >
-          <Text style={{ fontSize: 16 }}>⚙️</Text>
-        </TouchableOpacity>
       </View>
 
-      {/* Search bar — layout giống ProductsScreen */}
-      <View style={styles.searchWrap}>
-        <View style={styles.searchRow}>
-          <View style={styles.searchInputWrap}>
-            <TextInput
-              style={[
-                styles.searchInput,
-                { backgroundColor: colors.card, color: colors.text, borderColor: colors.border },
-              ]}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Tìm sản phẩm theo tên..."
-              placeholderTextColor={colors.sub}
-              maxLength={100}
-              returnKeyType="search"
-            />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                style={styles.searchClearInsideBtn}
-                onPress={() => setSearchQuery('')}
-              >
-                <Text style={{ color: colors.text }}>✕</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <TouchableOpacity
-            style={[styles.scanBtn, { backgroundColor: colors.accent }]}
-            onPress={() =>
-              navigation.navigate('BarcodeScanner', {
-                mode: 'search',
-                onScanFillBarcode: (bc: string) => {
-                  void handleSearchBarcodeScan(bc)
-                },
-              })
-            }
-          >
-            <Text style={styles.scanBtnText}>📷</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {hasActiveFilter ? (
-        <View style={[styles.filterBar, { backgroundColor: colors.card }]}>
-          <Text style={[styles.filterLabel, { color: colors.sub }]} numberOfLines={1}>
-            Đang lọc: {filterSummary}
-          </Text>
-          <TouchableOpacity
-            onPress={() => {
-              setFilterMode('all')
-              setFilterLocationId(null)
-              setFilterZoneId(null)
-            }}
-          >
-            <Text style={{ color: colors.accent, fontSize: 13 }}>Xoá bộ lọc</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {loading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} color={colors.accent} />
-      ) : discountedItems.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={[styles.emptyText, { color: colors.sub }]}>Không có hàng giảm giá nào.</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={discountedItems}
-          renderItem={renderCard}
-          keyExtractor={(item) => item.entry.id}
-          numColumns={NUM_COLUMNS}
-          contentContainerStyle={styles.grid}
-          columnWrapperStyle={styles.row}
-        />
-      )}
-
-      <FilterModal
-        visible={filterModalOpen}
-        onClose={() => setFilterModalOpen(false)}
-        selectedMode={filterMode}
-        onChangeMode={setFilterMode}
-        locations={filterLocations}
-        selectedLocationId={filterLocationId}
-        onChangeLocation={(id) => {
-          setFilterLocationId(id)
-          setFilterZoneId(null)
-        }}
-        zones={zonesForFilterLoc}
-        selectedZoneId={filterZoneId}
-        onChangeZone={setFilterZoneId}
-        onReset={() => {
-          setFilterMode('all')
-          setFilterLocationId(null)
-          setFilterZoneId(null)
-        }}
+      <FlatList
+        data={discountedItems}
+        renderItem={renderCard}
+        keyExtractor={(item) => item.entry.id}
+        numColumns={NUM_COLUMNS}
+        initialNumToRender={4}
+        windowSize={7}
+        contentContainerStyle={styles.grid}
+        columnWrapperStyle={styles.row}
+        ListEmptyComponent={<Text style={[styles.emptyText, { color: colors.sub }]}>{emptyText}</Text>}
       />
-
-      <Modal
-        visible={editingEntry !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setEditingEntry(null)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setEditingEntry(null)}
-        >
-          <TouchableOpacity
-            activeOpacity={1}
-            style={[styles.modalSheet, { backgroundColor: colors.card }]}
-            onPress={() => {}}
-          >
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Nhập % giảm giá</Text>
-            <Text style={[styles.modalSub, { color: colors.sub }]} numberOfLines={2}>
-              {editingEntry
-                ? discountedItems.find((i) => i.entry.id === editingEntry.id)?.product?.name ?? ''
-                : ''}
-            </Text>
-            <View style={styles.modalInputRow}>
-              <TextInput
-                style={[
-                  styles.modalInput,
-                  {
-                    color: colors.text,
-                    borderColor: colors.border,
-                    backgroundColor: colors.bg,
-                  },
-                ]}
-                value={discountInput}
-                onChangeText={setDiscountInput}
-                keyboardType="numeric"
-                placeholder="0–100"
-                placeholderTextColor={colors.sub}
-                maxLength={5}
-                autoFocus
-              />
-              <Text style={{ color: colors.sub, fontSize: 16 }}>%</Text>
-            </View>
-            <View style={styles.modalBtns}>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: colors.border }]}
-                onPress={() => setEditingEntry(null)}
-              >
-                <Text style={{ color: colors.text, fontWeight: '600' }}>Huỷ</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: colors.accent }]}
-                onPress={() => void handleSaveDiscount()}
-              >
-                <Text style={{ color: '#fff', fontWeight: '700' }}>Lưu</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
 
       {/* Modal thêm SP vào giảm giá — bước 1 chọn SP / bước 2 chọn lô + % */}
       <Modal
@@ -975,8 +615,7 @@ export default function DiscountScreen() {
         </View>
       </Modal>
 
-      <ImageViewerModal uri={zoomImageUrl} onClose={() => setZoomImageUrl(null)} />
-    </SafeAreaView>
+    </View>
   )
 }
 
@@ -985,53 +624,14 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingBottom: 4,
     gap: 8,
   },
+  count: { flex: 1, fontSize: 13 },
+  deeperBtn: { borderRadius: 6, paddingVertical: 6, alignItems: 'center' },
+  deeperText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700', textAlign: 'center' },
   headerBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  exportBtn: { padding: 4, marginRight: 4 },
-  title: { flex: 1, fontSize: 17, fontWeight: '700', textAlign: 'center' },
-  filterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  filterLabel: { fontSize: 13, flex: 1 },
-  searchWrap: { paddingHorizontal: 16, marginBottom: 8 },
-  searchRow: { flexDirection: 'row', alignItems: 'center' },
-  searchInputWrap: { flex: 1, position: 'relative' },
-  searchInput: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingLeft: 12,
-    paddingRight: 38,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
-  searchClearInsideBtn: {
-    position: 'absolute',
-    right: 8,
-    top: 8,
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanBtn: {
-    marginLeft: 8,
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanBtnText: { fontSize: 16 },
   grid: { padding: CARD_MARGIN },
   row: {
     gap: 6,
@@ -1064,40 +664,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   discountBadgeText: { fontSize: 11, fontWeight: '700', color: '#F97316' },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  emptyText: { fontSize: 15 },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalSheet: {
-    width: 280,
-    borderRadius: 14,
-    padding: 20,
-    gap: 12,
-  },
+  emptyText: { fontSize: 15, textAlign: 'center', marginTop: 32 },
   modalTitle: { fontSize: 16, fontWeight: '700' },
-  modalSub: { fontSize: 13 },
-  modalInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  modalInput: {
-    flex: 1,
-    height: 44,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    textAlign: 'center',
-  },
-  modalBtns: { flexDirection: 'row', gap: 10 },
-  modalBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   addModalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',

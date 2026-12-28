@@ -10,8 +10,8 @@ export function getMainScreenName(tab: string | undefined): string {
       return 'ProductsMain'
     case 'Orders':
       return 'OrderListMain'
-    case 'Notifications':
-      return 'NotificationsMain'
+    case 'Today':
+      return 'TodayMain'
     case 'Settings':
       return 'SettingsMain'
     default:

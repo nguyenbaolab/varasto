@@ -163,7 +163,7 @@ export default function DashboardScreen() {
       showOutOfStockFilter?: boolean
       showLowStockFilter?: boolean
     }) => {
-      navigation.push('NotificationsFromDashboard', {
+      navigation.push('TodayFromDashboard', {
         ...params,
         filterLocationId,
         filterZoneId: selectedZoneId,
@@ -221,7 +221,11 @@ export default function DashboardScreen() {
         label: 'Không nhập nữa',
         value: stats.discontinuedProducts,
         color: colors.text,
-        onPress: () => navigation.push('DiscontinuedProducts'),
+        onPress: () =>
+          navigation.getParent()?.navigate('Products', {
+            screen: 'ProductsMain',
+            params: { showDiscontinued: Date.now() },
+          }),
       },
       { key: 'locations', label: 'Tổng số kho', value: stats.locationCount, color: COLOR_OK },
     ],

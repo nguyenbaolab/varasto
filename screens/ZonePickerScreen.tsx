@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native'
@@ -26,6 +27,8 @@ export type ZonePickerParams = {
   locationId: string
   /** MapScreen C1 — bỏ qua Realtime self-refresh sau mutation */
   markOwnMutation?: () => void
+  /** Take a warehouse lot to the shop floor: pick a market zone and count the pieces. */
+  toMarket?: boolean
 }
 
 function getCenterCell(cells: ZoneCell[]): ZoneCell {
@@ -68,29 +71,55 @@ export default function ZonePickerScreen() {
     sourceZoneId,
     locationId,
     markOwnMutation,
+    toMarket,
   } = (route.params as ZonePickerParams) || {}
 
   const { colors } = useThemeStore()
-  const { locations, zones, fetchZones, updateInventoryEntry } = useWarehouseStore()
+  const {
+    locations,
+    zones,
+    allLocations,
+    allZones,
+    fetchZones,
+    fetchPlaces,
+    updateInventoryEntry,
+    moveLotToMarket,
+    expiryEntries,
+  } = useWarehouseStore()
+
+  // Shop floor zones come from the all-places list; the mode's own lists stay untouched.
+  const markets = useMemo(() => allLocations.filter((l) => l.type === 'market'), [allLocations])
+  const [marketId, setMarketId] = useState<string | null>(null)
+  const targetLocationId = toMarket ? marketId ?? markets[0]?.id : locationId
+  const lot = toMarket ? expiryEntries.find((e) => e.id === entryId) : undefined
+  /** The lot as it was when the picker opened; a change since then stops the move. */
+  const [shownLot] = useState(() => lot && { zone_id: lot.zone_id, quantity_boxes: lot.quantity_boxes })
+  const [countTarget, setCountTarget] = useState<{ zone: Zone; tier: number } | null>(null)
+  const [units, setUnits] = useState('')
 
   const [loading, setLoading] = useState(false)
   const [moving, setMoving] = useState(false)
   const [tierPickZone, setTierPickZone] = useState<Zone | null>(null)
 
   const location = useMemo(
-    () => locations.find((l) => l.id === locationId),
-    [locations, locationId],
+    () => (toMarket ? allLocations : locations).find((l) => l.id === targetLocationId),
+    [toMarket, allLocations, locations, targetLocationId],
   )
   const gridRows = location?.grid_rows ?? DEFAULT_GRID
   const gridCols = location?.grid_cols ?? DEFAULT_GRID
 
   const locationZones = useMemo(
-    () => zones.filter((z) => z.location_id === locationId),
-    [zones, locationId],
+    () => (toMarket ? allZones : zones).filter((z) => z.location_id === targetLocationId),
+    [toMarket, allZones, zones, targetLocationId],
   )
 
   useFocusEffect(
     useCallback(() => {
+      if (toMarket) {
+        setLoading(true)
+        void fetchPlaces().finally(() => setLoading(false))
+        return
+      }
       if (!locationId) return
       let cancelled = false
       void (async () => {
@@ -105,7 +134,7 @@ export default function ZonePickerScreen() {
       return () => {
         cancelled = true
       }
-    }, [locationId, fetchZones]),
+    }, [toMarket, locationId, fetchZones, fetchPlaces]),
   )
 
   function getCellZone(r: number, c: number): Zone | null {
@@ -127,7 +156,39 @@ export default function ZonePickerScreen() {
     }
   }
 
+  async function confirmMarketMove() {
+    if (!entryId || !countTarget || !shownLot || moving) return
+    const count = /^\d+$/.test(units.trim()) ? Number(units.trim()) : 0
+    if (count < 1) {
+      Alert.alert('Chưa nhập số lượng', 'Nhập số sản phẩm đang mang ra quầy.')
+      return
+    }
+    setMoving(true)
+    const result = await moveLotToMarket(
+      entryId,
+      { zone_id: countTarget.zone.id, tier: countTarget.tier },
+      count,
+      shownLot,
+    )
+    setMoving(false)
+    if (result.status === 'saved') {
+      setCountTarget(null)
+      navigation.goBack()
+    } else if (result.status === 'error') {
+      Alert.alert('Lỗi', 'Không thể chuyển lô. Vui lòng thử lại.')
+    } else {
+      setCountTarget(null)
+      Alert.alert('Chưa chuyển', 'Lô này vừa được thay đổi hoặc đã hết hàng. Kiểm tra lại.')
+      navigation.goBack()
+    }
+  }
+
   function askConfirmMove(targetZone: Zone, targetTier: number) {
+    if (toMarket) {
+      setUnits('')
+      setCountTarget({ zone: targetZone, tier: targetTier })
+      return
+    }
     const sameZone = targetZone.id === sourceZoneId
     const message = sameZone
       ? `Chuyển lô sang tầng ${targetTier} trong zone «${targetZone.name}»?`
@@ -232,14 +293,40 @@ export default function ZonePickerScreen() {
           <Text style={{ color: colors.sub }}>← Huỷ</Text>
         </TouchableOpacity>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          Chọn zone đích
+          {toMarket ? 'Mang ra quầy' : 'Chọn zone đích'}
         </Text>
         <View style={styles.headerSpacer} />
       </View>
 
       <Text style={[styles.hint, { color: colors.sub }]}>
-        Zone đang chứa lô được viền đậm. Tap zone trống / đích để chuyển.
+        {toMarket
+          ? locationZones.length > 0
+            ? 'Chạm zone ở siêu thị để đặt lô này.'
+            : loading
+              ? ''
+              : 'Siêu thị chưa có zone. Tạo zone ở tab Kho (chế độ Siêu thị).'
+          : 'Zone đang chứa lô được viền đậm. Tap zone trống / đích để chuyển.'}
       </Text>
+
+      {toMarket && markets.length > 1 ? (
+        <View style={styles.marketRow}>
+          {markets.map((market) => (
+            <TouchableOpacity
+              key={market.id}
+              style={[
+                styles.marketChip,
+                {
+                  backgroundColor: market.id === targetLocationId ? colors.accent : colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+              onPress={() => setMarketId(market.id)}
+            >
+              <Text style={{ color: market.id === targetLocationId ? '#FFFFFF' : colors.text }}>{market.name}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      ) : null}
 
       {loading ? (
         <View style={styles.center}>
@@ -263,6 +350,47 @@ export default function ZonePickerScreen() {
           </View>
         </ScrollView>
       )}
+
+      <Modal visible={!!countTarget} transparent animationType="fade" onRequestClose={() => setCountTarget(null)}>
+        <View style={styles.countOverlay}>
+          <View style={[styles.countBox, { backgroundColor: colors.card }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Chuyển cả lô ra «{countTarget?.zone.name}» — tầng {countTarget?.tier}
+            </Text>
+            <Text style={{ color: colors.sub, fontSize: 13 }}>
+              Trong kho: {shownLot?.quantity_boxes ?? 0} thùng. Ở siêu thị tính theo sản phẩm: đếm và nhập số sản phẩm
+              mang ra. Chỉ mang một phần thì dùng «Thêm hàng» ở siêu thị rồi sửa số thùng trong kho.
+            </Text>
+            <TextInput
+              testID="market-units"
+              style={[styles.countInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.bg }]}
+              value={units}
+              onChangeText={setUnits}
+              keyboardType="number-pad"
+              placeholder="Số sản phẩm"
+              placeholderTextColor={colors.sub}
+              maxLength={6}
+              autoFocus
+            />
+            <View style={styles.countButtons}>
+              <TouchableOpacity
+                style={[styles.countButton, { backgroundColor: colors.border }]}
+                onPress={() => setCountTarget(null)}
+                disabled={moving}
+              >
+                <Text style={{ color: colors.text }}>Huỷ</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.countButton, { backgroundColor: colors.accent }]}
+                onPress={() => void confirmMarketMove()}
+                disabled={moving}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Xác nhận</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Modal chọn tầng khi zone nhiều tầng */}
       <Modal
@@ -337,6 +465,13 @@ const styles = StyleSheet.create({
   },
   zoneLabel: { fontSize: 10, fontWeight: 'bold', textAlign: 'center', paddingHorizontal: 2 },
   sourceBadge: { fontSize: 8, marginTop: 1 },
+  marketRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 },
+  marketChip: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  countOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
+  countBox: { width: 300, borderRadius: 14, padding: 16, gap: 10 },
+  countInput: { borderWidth: 1, borderRadius: 8, paddingVertical: 10, fontSize: 20, textAlign: 'center' },
+  countButtons: { flexDirection: 'row', gap: 10 },
+  countButton: { flex: 1, borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',

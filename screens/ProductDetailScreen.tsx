@@ -41,8 +41,7 @@ import {
   AuditLog,
 } from '../types'
 import { checkConflict } from '../utils/conflictUtils'
-import { checkExpiryInput, isoExpiryToDisplay } from '../utils/dateUtils'
-import ExpiryDateField from '../components/ExpiryDateField'
+import { LotEditFields, useLotEditor } from '../components/LotEditor'
 import { pickImage, uploadProductImage, deleteProductImage } from '../utils/imageUtils'
 import { getErrorMessage } from '../utils/errorMessages'
 import {
@@ -69,7 +68,6 @@ export default function ProductDetailScreen() {
   const isReadOnly = useIsReadOnly()
   const {
     zones,
-    updateInventoryEntry,
     deleteInventoryEntry,
     checkBarcodeConflict,
     upsertProductBarcode,
@@ -87,10 +85,6 @@ export default function ProductDetailScreen() {
     setLocateIntent,
     updateProductImage,
     removeProductImage,
-    pickingLists,
-    pickingListItems,
-    fetchPickingLists,
-    deletePickingItem,
   } = useWarehouseStore()
 
   const [product, setProduct] = useState<Product | null>(null)
@@ -100,17 +94,8 @@ export default function ProductDetailScreen() {
   const [allLocations, setAllLocations] = useState<Location[]>([])
 
   // A5: snapshot used for optimistic locking (conflict detection)
-  const lotSnapshotsRef = useRef<Record<string, string>>({})
   const productSnapshotRef = useRef('')
 
-  const [editingLotId, setEditingLotId] = useState<string | null>(null)
-  const [editQuantity, setEditQuantity] = useState('')
-  const [editExpiryDate, setEditExpiryDate] = useState('')
-  const [editNotes, setEditNotes] = useState('')
-  const [editLotBarcode, setEditLotBarcode] = useState('')
-  const [editIsSpecial, setEditIsSpecial] = useState(false)
-  const [editIsPriceReduced, setEditIsPriceReduced] = useState(false)
-  const [editDiscountPercent, setEditDiscountPercent] = useState('')
   const [editWarningDays, setEditWarningDays] = useState('30')
   const [editLowWarningBoxes, setEditLowWarningBoxes] = useState('3')
   const [isEditingThresholds, setIsEditingThresholds] = useState(false)
@@ -153,13 +138,6 @@ export default function ProductDetailScreen() {
     return { warehouse, market }
   }, [lots, locationById])
 
-  const editingLotUnit = useMemo(() => {
-    if (!editingLotId) return 'thùng'
-    const lot = lots.find((l) => l.id === editingLotId)
-    if (!lot) return 'thùng'
-    return qtyUnitForLocationType(locationTypeOfEntry(lot, locationById))
-  }, [editingLotId, lots, locationById])
-
   const hasThresholdChanged =
     editWarningDays !== originalWarningDays ||
     editLowWarningBoxes !== originalLowWarningBoxes
@@ -182,10 +160,6 @@ export default function ProductDetailScreen() {
       void fetchCategories()
     }
   }, [fetchCategories])
-
-  useEffect(() => {
-    void fetchPickingLists()
-  }, [fetchPickingLists])
 
   useEffect(() => {
     let cancelled = false
@@ -229,7 +203,6 @@ export default function ProductDetailScreen() {
     setProduct(nextProduct)
     setLots(nextLots)
     productSnapshotRef.current = nextProduct?.updated_at ?? ''
-    lotSnapshotsRef.current = Object.fromEntries(nextLots.map((l) => [l.id, l.updated_at ?? '']))
 
     setEditWarningDays(String(nextProduct?.warning_days ?? 30))
     setEditLowWarningBoxes(String(nextProduct?.low_warning_boxes ?? 3))
@@ -256,15 +229,17 @@ export default function ProductDetailScreen() {
     }, [loadData, loadProductBarcodes, fetchAuditLogsForProduct, productId])
   )
 
+  const editor = useLotEditor({
+    onSaved: (lotId, patch) =>
+      setLots((prev) => prev.map((item) => (item.id === lotId ? { ...item, ...patch } : item))),
+    onReview: () => handleConflictReview(),
+  })
+
   useEffect(() => {
     if (!scannedLotBarcode || !scannedLotId) return
     const lot = lots.find((item) => item.id === scannedLotId)
     if (!lot) return
-    setEditingLotId(lot.id)
-    setEditQuantity(String(lot.quantity_boxes))
-    setEditExpiryDate(isoExpiryToDisplay(lot.expiry_date))
-    setEditNotes(lot.notes ?? '')
-    setEditLotBarcode(scannedLotBarcode.trim())
+    editor.open(lot, scannedLotBarcode.trim())
     navigation.setParams({
       scannedLotBarcode: undefined,
       scannedLotId: undefined,
@@ -273,7 +248,7 @@ export default function ProductDetailScreen() {
   }, [scannedLotBarcode, scannedLotId, scannedLotBarcodeAt, lots, navigation])
 
   function handleConflictReview() {
-    setEditingLotId(null)
+    editor.close()
     setIsEditingThresholds(false)
     setShowCategoryL1Picker(false)
     setShowCategoryL2Picker(false)
@@ -509,186 +484,8 @@ export default function ProductDetailScreen() {
 
   function openInlineEdit(lot: InventoryEntry) {
     if (isReadOnly) return
-    if (editingLotId === lot.id) {
-      setEditingLotId(null)
-      return
-    }
-    setEditingLotId(lot.id)
-    setEditQuantity(String(lot.quantity_boxes))
-    setEditExpiryDate(isoExpiryToDisplay(lot.expiry_date))
-    setEditNotes(lot.notes ?? '')
-    setEditLotBarcode(lot.barcode ?? '')
-    setEditIsSpecial(lot.is_special ?? false)
-    setEditIsPriceReduced(lot.is_price_reduced ?? false)
-    setEditDiscountPercent(lot.discount_percent != null ? String(lot.discount_percent) : '')
-  }
-
-  async function handleSaveLot(lot: InventoryEntry) {
-    const quantity = Number(editQuantity)
-    if (!Number.isFinite(quantity) || quantity < 0 || quantity !== Math.floor(quantity)) {
-      Alert.alert(`Số ${editingLotUnit} không hợp lệ`, `Số ${editingLotUnit} phải là số nguyên lớn hơn hoặc bằng 0.`)
-      return
-    }
-    const expiry = checkExpiryInput(editExpiryDate)
-    if (expiry.error !== null) {
-      Alert.alert('Hạn không hợp lệ', expiry.error)
-      return
-    }
-
-    // C2: qty = 0 → hỏi nếu lô đang trong picking draft/in_progress
-    if (quantity === 0) {
-      const activePickingItems = pickingListItems.filter((item) => {
-        if (item.inventory_entry_id !== lot.id) return false
-        const list = pickingLists.find((l) => l.id === item.picking_list_id)
-        return list?.status === 'draft' || list?.status === 'in_progress'
-      })
-
-      if (activePickingItems.length > 0) {
-        const listNames = activePickingItems
-          .map((item) => {
-            const list = pickingLists.find((l) => l.id === item.picking_list_id)
-            return list?.title ?? 'Đơn lấy hàng'
-          })
-          .filter((v, i, a) => a.indexOf(v) === i)
-          .join(', ')
-
-        const shouldContinue = await new Promise<boolean>((resolve) => {
-          Alert.alert(
-            'Lô đang trong đơn lấy hàng',
-            `Lô này đang có trong: ${listNames}. Bạn muốn làm gì?`,
-            [
-              {
-                text: 'Huỷ',
-                style: 'cancel',
-                onPress: () => resolve(false),
-              },
-              {
-                text: 'Giữ nguyên trong đơn',
-                onPress: () => resolve(true),
-              },
-              {
-                text: 'Xóa khỏi đơn lấy hàng',
-                style: 'destructive',
-                onPress: () => {
-                  void (async () => {
-                    for (const item of activePickingItems) {
-                      await deletePickingItem(item.id)
-                    }
-                    resolve(true)
-                  })()
-                },
-              },
-            ],
-          )
-        })
-
-        if (!shouldContinue) return
-      }
-    }
-
-    const zoneResolved = (lot.zone as Zone | undefined) ?? zones.find((z) => z.id === lot.zone_id)
-    const locType = locationTypeOfEntry({ zone: zoneResolved ?? lot.zone }, locationById)
-
-    let discountPercentValue: number | null = null
-    if (editIsPriceReduced && editDiscountPercent.trim() !== '') {
-      const parsed = parseFloat(editDiscountPercent)
-      if (Number.isNaN(parsed) || parsed < 0 || parsed > 100) {
-        Alert.alert('Không hợp lệ', 'Phần trăm giảm giá phải từ 0 đến 100.')
-        return
-      }
-      discountPercentValue = parsed
-    }
-
-    const payload = {
-      quantity_boxes: quantity,
-      expiry_date: expiry.iso,
-      notes: editNotes.trim() || undefined,
-      barcode: editLotBarcode.trim() || undefined,
-      ...(locType === 'market'
-        ? { is_special: editIsSpecial, is_price_reduced: editIsPriceReduced, discount_percent: discountPercentValue }
-        : {}),
-    }
-
-    async function doSaveLot(lotId: string, payloadToSend: Partial<InventoryEntry>) {
-      await updateInventoryEntry(lotId, payloadToSend)
-      if (payloadToSend.barcode) {
-        await upsertProductBarcode(lot.product_id, payloadToSend.barcode)
-      }
-
-      // Lấy updated_at mới để update snapshot, tránh prompt conflict lặp khi user bấm edit lại
-      let nextUpdatedAt = new Date().toISOString()
-      try {
-        const { data: row } = await supabase
-          .from('inventory_entries')
-          .select('updated_at')
-          .eq('id', lotId)
-          .maybeSingle()
-        if (row?.updated_at) nextUpdatedAt = row.updated_at
-      } catch {
-        // keep fallback
-      }
-
-      lotSnapshotsRef.current = { ...lotSnapshotsRef.current, [lotId]: nextUpdatedAt }
-      setLots((prev) =>
-        prev.map((item) =>
-          item.id === lotId
-            ? {
-                ...item,
-                quantity_boxes: quantity,
-                expiry_date: payload.expiry_date,
-                notes: payload.notes,
-                barcode: payload.barcode,
-                ...(locType === 'market' ? {
-                  is_special: editIsSpecial,
-                  is_price_reduced: editIsPriceReduced,
-                  discount_percent: discountPercentValue,
-                } : {}),
-                updated_at: nextUpdatedAt,
-              }
-            : item,
-        ),
-      )
-      setEditingLotId(null)
-    }
-
-    if (editLotBarcode.trim()) {
-      const conflicting = await checkBarcodeConflict(editLotBarcode.trim(), lot.product_id)
-      if (conflicting) {
-        Alert.alert(
-          'Mã vạch đã tồn tại',
-          `Mã vạch "${editLotBarcode.trim()}" đã thuộc về sản phẩm "${conflicting.name}".`,
-          [{ text: 'OK' }],
-        )
-        void logBarcodeConflict(
-          editLotBarcode.trim(),
-          lot.product_id,
-          conflicting.id,
-          lot.product?.name ?? '',
-          conflicting.name,
-        )
-        return
-      }
-    }
-
-    const { hasConflict, changedByName } = await checkConflict(
-      'inventory_entries',
-      lot.id,
-      lotSnapshotsRef.current[lot.id],
-    )
-
-    if (hasConflict) {
-      Alert.alert(
-        'Có xung đột',
-        `Lô này vừa được ${changedByName ?? 'người khác'} cập nhật.\nBạn có muốn ghi đè không?`,
-        [
-          { text: 'Xem lại', style: 'cancel', onPress: handleConflictReview },
-          { text: 'Ghi đè', style: 'destructive', onPress: () => void doSaveLot(lot.id, payload) },
-        ],
-      )
-      return
-    }
-
-    await doSaveLot(lot.id, payload)
+    if (editor.draft?.lotId === lot.id) editor.close()
+    else editor.open(lot)
   }
 
   function handleDeleteLot(lot: InventoryEntry) {
@@ -702,7 +499,7 @@ export default function ProductDetailScreen() {
         style: 'destructive',
         onPress: async () => {
           await deleteInventoryEntry(lot.id)
-          if (editingLotId === lot.id) setEditingLotId(null)
+          if (editor.draft?.lotId === lot.id) editor.close()
           setLots((prev) => prev.filter((item) => item.id !== lot.id))
         },
       },
@@ -1562,123 +1359,22 @@ export default function ProductDetailScreen() {
                   </View>
                 </View>
 
-                {canWrite && editingLotId === lot.id && (
-                  <View style={[styles.editBox, { borderColor: colors.border, backgroundColor: colors.bg }]}>
-                    <Text style={[styles.editLabel, { color: colors.sub }]}>Số {editingLotUnit}</Text>
-                    <TextInput
-                      style={[styles.editInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
-                      keyboardType="numeric"
-                      value={editQuantity}
-                      onChangeText={setEditQuantity}
-                      placeholder="1"
-                      placeholderTextColor={colors.sub}
-                      maxLength={6}
-                    />
-
-                    <Text style={[styles.editLabel, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)</Text>
-                    <ExpiryDateField
-                      inputStyle={[styles.editInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
-                      value={editExpiryDate}
-                      onChangeText={setEditExpiryDate}
-                    />
-
-                    <Text style={[styles.editLabel, { color: colors.sub }]}>Ghi chú</Text>
-                    <TextInput
-                      style={[styles.editInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
-                      value={editNotes}
-                      onChangeText={setEditNotes}
-                      placeholder="Optional"
-                      placeholderTextColor={colors.sub}
-                      maxLength={500}
-                    />
-
-                    <Text style={[styles.editLabel, { color: colors.sub }]}>Barcode lô</Text>
-                    <View style={styles.lotBarcodeRow}>
-                      <TextInput
-                        style={[styles.lotBarcodeInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
-                        value={editLotBarcode}
-                        onChangeText={setEditLotBarcode}
-                        placeholder="Optional"
-                        placeholderTextColor={colors.sub}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        maxLength={50}
-                      />
-                      <TouchableOpacity
-                        style={[styles.scanBarcodeBtn, { backgroundColor: colors.accent }]}
-                        onPress={() => navigation.navigate('BarcodeScanner', {
-                          mode: 'search',
-                          onScanFillBarcode: (barcode: string) => {
-                            setEditingLotId(lot.id)
-                            setEditLotBarcode(barcode.trim())
-                          },
-                        })}
-                      >
-                        <Text style={[styles.scanBarcodeText, { color: colors.card }]}>📷</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    {locType === 'market' && (
-                      <>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                          <Text style={{ color: colors.text, fontSize: 14 }}>Hàng đặc biệt</Text>
-                          <Switch
-                            value={editIsSpecial}
-                            onValueChange={setEditIsSpecial}
-                            trackColor={{ false: colors.border, true: '#22C55E' }}
-                          />
-                        </View>
-                        <View style={{ marginBottom: 8 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <Text style={{ color: colors.text, fontSize: 14 }}>Giảm giá</Text>
-                            <Switch
-                              value={editIsPriceReduced}
-                              onValueChange={(val) => {
-                                setEditIsPriceReduced(val)
-                                if (!val) setEditDiscountPercent('')
-                              }}
-                              trackColor={{ false: colors.border, true: '#EF4444' }}
-                            />
-                          </View>
-                          {editIsPriceReduced && (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, gap: 6 }}>
-                              <TextInput
-                                style={{
-                                  flex: 1,
-                                  borderWidth: 1,
-                                  borderColor: colors.border,
-                                  borderRadius: 6,
-                                  paddingHorizontal: 8,
-                                  paddingVertical: 4,
-                                  color: colors.text,
-                                  fontSize: 14,
-                                }}
-                                placeholder="% giảm giá (0–100)"
-                                placeholderTextColor={colors.sub}
-                                keyboardType="numeric"
-                                maxLength={5}
-                                value={editDiscountPercent}
-                                onChangeText={setEditDiscountPercent}
-                              />
-                              <Text style={{ color: colors.text, fontSize: 14 }}>%</Text>
-                            </View>
-                          )}
-                        </View>
-                      </>
-                    )}
-
-                    <View style={styles.editActions}>
-                      <TouchableOpacity
-                        style={[styles.cancelBtn, { backgroundColor: colors.card }]}
-                        onPress={() => setEditingLotId(null)}
-                      >
-                        <Text style={{ color: colors.sub }}>Huỷ</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.accent }]} onPress={() => handleSaveLot(lot)}>
-                        <Text style={{ color: colors.card, fontWeight: '700' }}>Lưu</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
+                {canWrite && (
+                  <LotEditFields
+                    editor={editor}
+                    lot={lot}
+                    locationType={locType}
+                    productName={product?.name ?? ''}
+                    onDiscountSaved={({ is_price_reduced, discount_percent, updated_at }) =>
+                      setLots((prev) =>
+                        prev.map((item) =>
+                          item.id === lot.id
+                            ? { ...item, is_price_reduced, discount_percent, updated_at: updated_at ?? item.updated_at }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
                 )}
               </View>
             )
@@ -2017,16 +1713,6 @@ const styles = StyleSheet.create({
   },
   thresholdEditBtnText: { fontSize: 11 },
   warningInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },
-  scanBarcodeBtn: {
-    width: 40,
-    height: 36,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scanBarcodeText: { fontSize: 16 },
-  lotBarcodeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  lotBarcodeInput: { flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   addLotBtn: { borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginBottom: 14 },
   addLotBtnText: { fontWeight: '700' },
   lotWrap: { borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 10 },
@@ -2049,10 +1735,6 @@ const styles = StyleSheet.create({
   actionBtn: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   deleteBtn: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   deleteBtnText: { fontSize: 11 },
-  editBox: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 10 },
-  editLabel: { fontSize: 12, marginBottom: 4 },
-  editInput: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 8 },
-  editActions: { flexDirection: 'row', gap: 8 },
   cancelBtn: { flex: 1, borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
   saveBtn: { flex: 1, borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
   selectBtn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },

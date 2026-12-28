@@ -6,7 +6,6 @@ import { collectExpiryItems, type ExpiringEntryItem } from '../utils/expiryCount
 import { planExpiryReminders } from '../utils/expiryReminders'
 import { onExpiryDataWrite } from '../utils/dataWrites'
 import { todayISO } from '../utils/lotStatus'
-import type { Location, Zone } from '../types'
 
 export type AppSettings = {
   id: string
@@ -138,28 +137,21 @@ async function loadAndSchedule(): Promise<void> {
   if (settings.notification_enabled) {
     // Dùng chung danh sách sản phẩm và lô có hạn với app — không tải thêm bản riêng.
     const store = useWarehouseStore.getState()
-    const [productsRes, entriesRes, locationsRes, zonesRes] = await Promise.all([
+    const [productsRes, entriesRes, placesRes] = await Promise.all([
       store.ensureProducts(),
       store.fetchExpiryEntries(),
-      supabase.from('locations').select('*'),
-      supabase.from('zones').select('*'),
+      store.fetchPlaces(),
     ])
 
-    const loadError =
-      entriesRes.error ?? productsRes.error ?? locationsRes.error ?? zonesRes.error
+    const loadError = entriesRes.error ?? productsRes.error ?? placesRes.error
     if (loadError) {
       // Số đếm từ dữ liệu thiếu sẽ sai — giữ lịch nhắc cũ.
       if (__DEV__) console.error('[notifications] fetch data:', loadError)
       return
     }
 
-    const { expiryEntries, products } = useWarehouseStore.getState()
-    items = collectExpiryItems(
-      expiryEntries,
-      products,
-      (locationsRes.data ?? []) as Location[],
-      (zonesRes.data ?? []) as Zone[],
-    )
+    const { expiryEntries, products, allLocations, allZones } = useWarehouseStore.getState()
+    items = collectExpiryItems(expiryEntries, products, allLocations, allZones)
   }
 
   // Without a session the queries answer with empty lists, which would wipe the schedule.
