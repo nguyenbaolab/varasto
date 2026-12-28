@@ -2,8 +2,9 @@
 
 **Ứng dụng:** Varasto — Quản lý Kho Hàng Nội Bộ
 **Dự án:** Varasto
-**Phiên bản:** 1.3.63 | Tháng 7/2026
+**Phiên bản:** 1.3.64 | Tháng 7/2026
 
+> **v1.3.64** — Menu mới: tab **Hôm nay** (gộp Thông báo, Hàng giảm giá), «Không nhập nữa» thành bộ lọc trong Sản phẩm, gợi ý giảm giá theo số ngày còn lại. Mô tả: [`../MENU.md`](../MENU.md); §7.6 và §9 đã cập nhật, các dòng phase cũ nhắc Thông báo / DiscountScreen là lịch sử.
 > **v1.3.63** — KI-078 / B4 Partial: `fetchInventoryByZone` skip merge store khi fetchAll in-flight (vẫn return entries); Map Realtime focus-gated. Tách field màn chưa làm.
 > **v1.3.62** — B10 / KI-084: ProductsScreen gộp locations 1 query + derive filterMode; TTL `pickingList` + `productsCatalog` (tạo SP bypass TTL); warm-cache candidate rule trong `.cursorrules`.
 > **v1.3.61** — KI-092: Dashboard skip double fetch mount; refcount isRefreshing; Realtime deps ổn định (refreshDataRef); useShallow. KI-078 vẫn mở.
@@ -214,19 +215,12 @@ Màu trạng thái dựa trên **combined status** — kết hợp cả tồn kh
 - `warning_days`: mặc định 30, configurable per sản phẩm tại màn hình chi tiết.
 - 0–1 thùng: luôn đỏ, không configurable.
 
-### 7.6 Thông báo
-- Tab Thông báo tách thành 2 tab: **Sắp hết hạn** và **Sắp hết hàng**.
-- Dropdown **Kho** (Tất cả / từng kho); thanh **tìm kiếm** tên SP (`normalizeText`) + quét barcode; **pagination** 10 SP/trang (client).
-- Tab **Sắp hết hạn**:
-  - Checkbox **Hết hạn (X)** / **Sắp hết hạn (X)** — `X` = số card sau search có ít nhất một lô hết hạn / sắp hết hạn (`warning_days` per SP). Lọc: cả hai tắt hoặc cả hai bật → hiện tất cả; chỉ một bật → chỉ lô/cards thuộc loại đó.
-  - Toggle **Đã giảm giá** / **Chưa giảm giá** theo lô; card hết hạn nền đỏ nhạt; tap lô/card → `ProductDetailScreen`.
-  - **Dropdown** Tất cả / Kho / Siêu thị — filter theo `locations.type` (Phase 4 C3).
-  - **Date range** Từ (mặc định hôm nay) — Đến (mặc định hôm nay +30 ngày); lọc theo `expiry_date` trong khoảng (Phase 4 C3).
-- Tab **Sắp hết hàng**:
-  - Checkbox **Hết hàng (X)** / **Sắp hết hàng (X)** — `X` = số card sau search với `totalBoxes === 0` / `totalBoxes > 0` và ≤ `low_warning_boxes`. Lọc cùng quy ước hai checkbox như tab hết hạn.
-  - Card có nút **Thêm vào danh sách nhập** và **Không nhập nữa** (Settings).
-  - **Dropdown** Tất cả / Kho / Siêu thị — **không** date range.
-- Không còn tab **Để sau** trong UI.
+### 7.6 Tab Hôm nay (thay tab Thông báo)
+- Ba mục: **Hạn sử dụng** (một thẻ mỗi lô còn hàng), **Đang giảm giá**, **Sắp hết hàng**; chung bộ lọc Mode/Kho/Zone, tìm tên, quét barcode. Danh sách chỉ vẽ phần đang nhìn thấy (không phân trang).
+- Hạn: checkbox **Quá hạn / Hôm nay / Sắp hết hạn**; khoảng ngày Từ–Đến. Lô 0 thùng và sản phẩm tắt cảnh báo hạn không hiện.
+- Mỗi lô: **Giảm giá** (gợi ý %, phải xác nhận), **Mang ra quầy** (lô trong kho), **Vẫn ổn** (ẩn trên máy đến hôm sau). Lô quá hạn: «Lấy khỏi kệ».
+- Sắp hết hàng: **Thêm vào danh sách nhập** (đơn đặt hàng đang soạn) và **Không nhập nữa**.
+- Quy tắc gợi ý và quyền: [`../MENU.md`](../MENU.md).
 
 ---
 
@@ -387,9 +381,9 @@ Bảng `products` — thêm FK optional tới phân loại (F30):
 | Lấy hàng (Tab Orders, tab con đầu + label bottom) | Danh sách đơn lấy hàng | Tab switcher Lấy hàng/Đặt hàng (default Lấy hàng) · Cards · Tạo đơn |
 | Chi tiết đơn lấy hàng (Stack) | Thêm lô, nhóm, tick | Search SP + chọn lô · Nhóm Kho/Zone/Tầng · Checkbox is_picked |
 | Thêm hàng (Stack) | Thêm lô hàng | Zone · Tầng · Số lượng · Hạn · F30 category |
-| Thông báo (Tab) | Cảnh báo tồn & hạn | Nút **Lọc** → FilterModal Mode/Kho/Zone; tab Sắp hết hạn: checkbox + **date range** (➜ kích hoạt mọi lô ∈ [Từ,Đến]; ✕ về mặc định expired/warning); tab Sắp hết hàng: checkbox (không date range) |
-| Cài đặt (Tab) | Tuỳ chỉnh app | **4 section:** Kho & Hàng hóa (Tổng quan · Quản lý kho/Phân loại · Không nhập nữa) · Vận hành (Ghi chú · **Kiểm hàng** C4 · Hàng giảm giá) · Thông báo & Cảnh báo (**Thông báo hết hạn** F35 · switch hết hạn/hết hàng) · Hệ thống (Audit · User admin · theme · Bảo mật vân tay) · Đăng xuất |
-| Kiểm hàng (Stack, F36 C4) | Checklist market | List `is_special` (market zones); tick `is_checked`; Reset batch; RBAC `canWrite` |
+| Hôm nay (Tab, màn đầu) | Việc hạn và tồn | Nút **Lọc** → FilterModal Mode/Kho/Zone; ba mục Hạn sử dụng / Đang giảm giá / Sắp hết hàng (§7.6) |
+| Cài đặt (Tab) | Tuỳ chỉnh app | **4 section:** Kho & Hàng hóa (Tổng quan · Quản lý kho/Phân loại) · Vận hành (Ghi chú · **Checklist hàng đặc biệt**) · Thông báo & Cảnh báo (**Mức gợi ý giảm giá** · **Thông báo hết hạn** F35 · switch hết hạn/hết hàng) · Hệ thống (Audit · User admin · theme · Bảo mật vân tay) · Đăng xuất |
+| Checklist hàng đặc biệt (Stack, F36 C4) | Checklist market | List `is_special` (market zones); tick `is_checked`; Reset batch; RBAC `canWrite` |
 | Quét mã vạch (Fullscreen) | Camera overlay | Khung ngắm · Kết quả |
 | Tổng quan kho (Stack, F23) | Dashboard | Nút **Lọc** → FilterModal; 8 stats + pie |
 | Quản lý người dùng (Stack, F24) | User Management | Admin only |
@@ -410,7 +404,7 @@ Bảng `products` — thêm FK optional tới phân loại (F30):
 | Lưu trữ ảnh | Supabase Storage | Tích hợp sẵn (Phase 2) |
 | Auth | Không (Phase 1) | Mở app dùng luôn |
 | Barcode | expo-camera (CameraView) | Camera native, hỗ trợ hầu hết định dạng |
-| Navigation | React Navigation (Bottom Tabs + Stack) | 5 tab (Kho, Sản phẩm, Lấy hàng, Thông báo, Cài đặt) + stack screens + modal BarcodeScanner |
+| Navigation | React Navigation (Bottom Tabs + Stack) | 5 tab (Hôm nay, Kho, Sản phẩm, Lấy hàng, Cài đặt) + stack screens + modal BarcodeScanner |
 | Offline | Zustand persist (Phase 4) | Cache cục bộ, sync khi có mạng |
 
 ---

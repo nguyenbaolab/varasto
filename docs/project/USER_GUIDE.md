@@ -8,7 +8,7 @@ Hướng dẫn sử dụng cho chủ cửa hàng và nhân viên. Chi tiết k�
 
 App quản lý kho nội bộ, yêu cầu **đăng nhập bằng email/password** do người phụ trách cấp.
 
-App có **5 tab**: **Kho**, **Sản phẩm**, **Đặt hàng**, **Thông báo**, **Cài đặt**.
+App có **5 tab**: **Hôm nay** (màn đầu), **Kho**, **Sản phẩm**, **Lấy hàng**, **Cài đặt**.
 Màn **Quét mã vạch** mở **toàn màn hình** — không thấy thanh tab là đúng thiết kế.
 
 Cài đặt: tải file APK (Android) do người phụ trách gửi, hoặc chạy qua Expo Go khi phát triển.
@@ -43,6 +43,8 @@ Cài đặt: tải file APK (Android) do người phụ trách gửi, hoặc ch�
 - **Lọc theo zone:** dropdown bên dưới kho — cần chọn kho trước mới lọc được zone.
 - **Dòng phân loại:** mỗi card hiện nhóm (Cấp 1) · loại (Cấp 2) nếu đã gán.
 - **Tìm kiếm** + **quét**: mode **`search`** — quét barcode → mở chi tiết (hoặc hướng dẫn thêm thủ công nếu chưa có).
+- **Không nhập nữa:** bấm ô này để xem riêng sản phẩm không nhập nữa, kèm tồn kho; nút **Nhập lại** để bán lại.
+- **Sửa một lô:** ở chi tiết sản phẩm hoặc trong zone, cùng một khung sửa (số lượng, hạn, ghi chú, mã vạch; lô ở siêu thị có thêm Hàng đặc biệt và Giảm giá).
 
 ---
 
@@ -57,12 +59,24 @@ Cài đặt: tải file APK (Android) do người phụ trách gửi, hoặc ch�
 
 ---
 
-## 6) Tab Thông báo
+## 6) Tab Hôm nay
 
-- **2 tab con:** Sắp hết hạn / Sắp hết hàng.
-- **Lọc theo kho:** dropdown đầu màn hình — chọn kho hoặc "Tất cả kho".
-- **Sắp hết hạn:** card sản phẩm sắp hết hạn; toggle **Đã giảm giá** theo lô; card đã hết hạn hiện đỏ nhạt; bấm card → chi tiết SP. Tab có checkbox lọc Quá hạn / Hôm nay / Sắp hết hạn (đếm theo lô; lô 0 thùng và sản phẩm tắt cảnh báo không tính).
-- **Sắp hết hàng:** card sản phẩm tồn thấp; nút **Thêm vào danh sách nhập** (→ tab Đặt hàng) và **Không nhập nữa** (→ đánh dấu `is_discontinued`).
+Ba mục, dùng chung nút **Lọc** (chế độ / kho / zone), ô tìm tên và nút quét:
+
+- **Hạn sử dụng:** mỗi thẻ là một lô còn hàng, kèm kho · zone · tầng và số ngày còn lại. Nhóm Quá hạn / Hôm nay / Sắp hết hạn, hoặc lọc theo khoảng ngày. Lô 0 thùng và sản phẩm tắt cảnh báo không hiện. Bấm thẻ để mở chi tiết sản phẩm.
+- **Đang giảm giá:** mọi lô đang giảm còn hàng; ✏️ sửa %, **＋ Thêm lô**, **📄 PDF**.
+- **Sắp hết hàng:** **Thêm vào danh sách nhập** (thêm 1 thùng vào đơn nhập đang soạn, ở Lấy hàng → Đặt hàng) và **Không nhập nữa**.
+
+Trên mỗi lô:
+
+- **Giảm X% / Giảm thêm lên X% / Giảm giá:** mở khung đã điền sẵn %, sửa được. Chỉ lưu khi bấm **Xác nhận**.
+- **Mang ra quầy:** cho lô còn trong kho. Chọn zone ở siêu thị và nhập **số sản phẩm** mang ra; cả lô được chuyển.
+- **Vẫn ổn:** ẩn lô này trên máy của bạn đến hôm sau (hoặc đến khi lô đổi trạng thái). **Hiện lại** để xem ngay.
+- **⚠️ Lấy khỏi kệ:** lô quá hạn, không gợi ý giảm.
+
+**Mức gợi ý mặc định:** còn 0–2 ngày 50%, 3–7 ngày 30%, 8–14 ngày 20%. App chỉ gợi ý, không tự giảm giá. Sửa ở **Cài đặt → Mức gợi ý giảm giá**; cài đặt này **chỉ áp dụng cho điện thoại đang dùng**.
+
+Tài khoản khách chỉ xem, không có các nút trên.
 
 ---
 
@@ -77,7 +91,10 @@ Cài đặt: tải file APK (Android) do người phụ trách gửi, hoặc ch�
 - **Quản lý kho:** danh sách kho (tên, grid size, số SKU). Thêm kho mới (nhập tên + kích thước lưới), sửa tên / đổi grid size, xóa kho (block nếu còn hàng).
 - **Phân loại sản phẩm:** quản lý danh mục 2 cấp — Cấp 1 (nhóm) và Cấp 2 (loại). Thêm/sửa/xóa nhóm và loại trong giao diện accordion.
 - **Lịch sử thay đổi:** card hiện entry mới nhất (ai làm gì). Bấm vào → màn **Lịch sử thay đổi** với 4 filter (kho, loại thay đổi, người, sản phẩm) + pagination 10 entries/trang.
-- **Sản phẩm không nhập nữa:** danh sách SP đánh dấu discontinued; xem tồn kho realtime; cho phép **Nhập lại** nếu cần.
+- **Mức gợi ý giảm giá:** số ngày và % của từng mức, riêng cho mỗi điện thoại; có nút **Về mặc định**.
+- **Checklist hàng đặc biệt:** đánh dấu đã kiểm cho hàng đặc biệt ở siêu thị.
+- **Thông báo hết hạn:** bật/tắt và giờ nhắc (admin).
+- **Ghi chú**, **Tổng quan kho**, **Người dùng** (admin).
 - **Giao diện sáng / tối:** toggle chuyển theme.
 - **Đăng xuất:** bấm nút Đăng xuất → về màn đăng nhập.
 

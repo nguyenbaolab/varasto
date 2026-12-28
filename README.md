@@ -13,7 +13,7 @@ Stock sits in a back warehouse while staff work on the shop floor. Checking rema
 - **Warehouse and market maps.** Each location is a grid of named zones with one or more shelf tiers. The default grid is 6×6 and can be changed per location. Warehouse mode counts boxes; market mode counts units.
 - **Lots and expiry.** A product can sit in several zones. Each lot has quantity, notes, and its own expiry date. Status colors combine stock level and expiry.
 - **Search and barcode scan.** Name search ignores diacritics. Camera scan looks up lots; unknown codes can be added by hand.
-- **Alerts.** In-app lists for low stock and approaching or past expiry, with per-product warning thresholds. An admin can enable local scheduled expiry notifications.
+- **Alerts.** A Today screen for approaching or past expiry, discounted lots and low stock, with per-product warning thresholds and discount suggestions that only apply when confirmed ([docs/MENU.md](docs/MENU.md)). An admin can enable local scheduled expiry notifications.
 - **Daily operations.** Product catalog, two-level categories, picking lists that deduct stock when completed, order lists, discounted lots, internal notes, and a dashboard of stock and expiry counts.
 - **Access control.** Email and password sign-in, optional fingerprint or Face ID, logout after 20 minutes of inactivity, and roles (`super_admin`, `admin`, `staff`, `guest`). Database access is limited by Row Level Security.
 
@@ -79,7 +79,7 @@ assets/
 components/     # ZoneDetailSheet.tsx, …
 docs/           # REQUIREMENTS, CONTEXT, WORKFLOW, phases, …
 lib/            # supabase.ts
-screens/        # Map, Products, ProductDetail, AddInventory, BarcodeScanner, Notifications, Settings
+screens/        # Today, Map, Products, ProductDetail, AddInventory, BarcodeScanner, Orders, Settings
 stores/         # warehouseStore.ts, themeStore.ts
 supabase/migrations/
 types/          # index.ts
