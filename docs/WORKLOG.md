@@ -4,6 +4,17 @@ Nhật ký thay đổi có ý nghĩa (DEV ghi sau mỗi task theo `docs/project/
 
 ---
 
+## [2026-12-28] — perf: image thumbnails, lot paging, startup loads
+
+- Every upload also stores a thumbnail under `thumbs/` (name carries the image version); lists and grids use `ProductImage` (expo-image, memory + disk cache, falls back to the original)
+- Lots and products are loaded past the 1000 row API limit (`fetchAllRows`); a failed page fails the load and the app says so
+- Startup loads the product list once (`ensureProducts`); Dashboard, Settings and Discontinued reload on Realtime only while focused; ExpiryAlert renders visible rows only
+- New tool for old images: `tools/backfill-thumbnails.mjs` (guide: `docs/THUMBNAIL_BACKFILL.md`). Not run against real data
+- No schema or Storage policy change: the existing `product-images` policies cover `thumbs/`
+- `npm run typecheck` and `npm test` pass; checked in a web export against a local fake backend, not on a phone
+
+---
+
 ## [tháng 7/2026] — fix(store): KI-078 / B4 Partial — byZone skip merge + Map Realtime focus
 
 - fetchInventoryByZone: query+return giữ nguyên; chỉ skip set() khi allInventoryFetchInFlight

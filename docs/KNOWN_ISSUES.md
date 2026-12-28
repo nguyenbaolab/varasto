@@ -2,6 +2,16 @@
 
 ---
 
+### [KI-093] deleteProduct removes the image before checking for remaining stock
+
+- **Mức độ:** Medium
+- **File liên quan:** `stores/warehouseStore.ts` (`deleteProduct`)
+- **Mô tả:** The image (and its thumbnail) is deleted first; when the delete is then refused because lots still exist, the product stays with a broken `image_url`.
+- **Hướng fix:** Check for linked lots and delete the row first, remove the image afterwards.
+- **Trạng thái:** Open (found while adding thumbnails; not part of that change)
+
+---
+
 ### [KI-092] Dashboard — double fetch mount + spinner chồng + Realtime resubscribe
 
 - **Mức độ:** Medium (perf / UX)
