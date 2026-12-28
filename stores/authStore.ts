@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { supabase } from '../lib/supabase'
 import { getErrorMessage } from '../utils/errorMessages'
 import type { UserProfile, UserProfileWithEmail, UserRole } from '../types'
+import { canWriteRole, isAdminRole } from '../utils/access'
 
 type AuthStore = {
   currentUserProfile: UserProfile | null
@@ -139,12 +140,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
 
 export const useIsReadOnly = () => useAuthStore((s) => s.currentUserProfile?.role === 'guest')
 
-export const useCanWrite = () => useAuthStore((s) => s.currentUserProfile?.role !== 'guest')
+export const useCanWrite = () => useAuthStore((s) => canWriteRole(s.currentUserProfile?.role))
 
-export const useIsAdmin = () =>
-  useAuthStore((s) => {
-    const role = s.currentUserProfile?.role
-    return role === 'admin' || role === 'super_admin'
-  })
+export const useIsAdmin = () => useAuthStore((s) => isAdminRole(s.currentUserProfile?.role))
 
 export const useIsSuperAdmin = () => useAuthStore((s) => s.currentUserProfile?.role === 'super_admin')

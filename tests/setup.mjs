@@ -11,6 +11,7 @@ globalThis.__DEV__ = false
 const mockUrl = (name) => new URL(`./mocks/${name}.mjs`, import.meta.url).href
 
 const MOCKS = {
+  '@react-native-async-storage/async-storage': 'async-storage',
   'expo-file-system/legacy': 'expo-file-system',
   'expo-image-manipulator': 'expo-image-manipulator',
   'expo-image-picker': 'expo-image-picker',

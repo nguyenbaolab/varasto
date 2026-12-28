@@ -1,0 +1,41 @@
+/** The buttons a lot gets on the Today screen. None of them saves without a further step. */
+
+import type { DiscountSuggestion } from './discountSuggestion'
+
+export type TodayActionId = 'move' | 'discount' | 'ok'
+
+export type TodayAction = { id: TodayActionId; label: string; primary: boolean }
+
+export function todayLotActions({
+  canWrite,
+  suggestion,
+  reduced,
+}: {
+  canWrite: boolean
+  suggestion: DiscountSuggestion | null
+  reduced: boolean
+}): { note: string | null; actions: TodayAction[] } {
+  const note =
+    suggestion?.kind === 'remove'
+      ? '⚠️ Lấy khỏi kệ'
+      : suggestion?.kind === 'bringToFloor'
+        ? `Gợi ý: mang ra quầy trước, rồi giảm ${suggestion.percent}%`
+        : null
+  if (!canWrite) return { note, actions: [] }
+
+  const actions: TodayAction[] = []
+  if (suggestion?.kind === 'bringToFloor') actions.push({ id: 'move', label: 'Mang ra quầy', primary: true })
+
+  const edit = reduced ? 'Sửa giảm giá' : 'Giảm giá'
+  if (suggestion?.kind === 'discount') {
+    actions.push({ id: 'discount', label: `Giảm ${suggestion.percent}%`, primary: true })
+  } else if (suggestion?.kind === 'deepen') {
+    actions.push({ id: 'discount', label: `Giảm thêm lên ${suggestion.percent}%`, primary: true })
+  } else if (suggestion?.kind !== 'remove' || reduced) {
+    // An overdue lot is never offered a new discount, only a way to correct one.
+    actions.push({ id: 'discount', label: edit, primary: false })
+  }
+
+  actions.push({ id: 'ok', label: 'Vẫn ổn', primary: false })
+  return { note, actions }
+}
