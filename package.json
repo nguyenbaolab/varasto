@@ -8,6 +8,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "backfill:thumbnails": "node --env-file=.env tools/backfill-thumbnails.mjs",
     "test": "node --import ./tests/setup.mjs --test \"tests/**/*.test.mjs\""
   },
   "type": "module",
@@ -38,6 +39,7 @@
     "zustand": "^5.0.13"
   },
   "devDependencies": {
+    "@expo/image-utils": "~0.8.14",
     "@types/react": "~19.1.0",
     "typescript": "~5.9.2"
   },

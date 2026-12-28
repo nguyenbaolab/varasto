@@ -56,3 +56,6 @@ build.sh
 
 # codegraph
 .codegraph/
+
+# thumbnail backfill: image backup and error lists (real data, never commit)
+/thumbnail-backfill-logs/
