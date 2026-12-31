@@ -408,6 +408,15 @@ type WarehouseStore = {
   deleteInternalNote: (id: string) => Promise<{ error: string | null }>
 }
 
+/** True only when a signed-in read confirms that the row no longer exists. */
+async function isRowGone(table: 'products' | 'internal_notes', id: string): Promise<boolean> {
+  const { data: auth } = await supabase.auth.getSession()
+  // Without a session row level security answers every read with no rows.
+  if (!auth.session) return false
+  const { data, error } = await supabase.from(table).select('id').eq('id', id).limit(1)
+  return !error && data?.length === 0
+}
+
 /** Records the outcome of one load; returns the message for the caller. */
 function settleLoad(source: string, error: unknown): { error: string | null } {
   if (!error) return { error: null }
@@ -1516,8 +1525,9 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       .delete()
       .eq('id', productId)
       .select('id')
-    // A delete can affect no row without returning an error.
-    if (error || !deleted?.length) {
+    // A delete can affect no row without returning an error. That also happens when
+    // the product is already gone, which is what the user asked for.
+    if (error || (!deleted?.length && !(await isRowGone('products', productId)))) {
       if (__DEV__) console.error('[warehouseStore] deleteProduct:', error)
       throw new Error(getErrorMessage(error, 'delete'))
     }
@@ -2432,18 +2442,23 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
   deleteInternalNote: async (id) => {
     const note = get().internalNotes.find((n) => n.id === id)
+    const { data: deleted, error } = await supabase
+      .from('internal_notes')
+      .delete()
+      .eq('id', id)
+      .select('id')
+    if (error || (!deleted?.length && !(await isRowGone('internal_notes', id)))) {
+      if (__DEV__) console.error('[warehouseStore] deleteInternalNote:', error)
+      return { error: getErrorMessage(error, 'delete') }
+    }
+
+    // The image goes only once the note is gone; a leftover file is harmless.
     if (note?.image_url) {
       try {
         await deleteNoteImage(id)
       } catch {
-        /* bỏ qua — không chặn xóa note */
+        /* the note is already deleted */
       }
-    }
-
-    const { error } = await supabase.from('internal_notes').delete().eq('id', id)
-    if (error) {
-      if (__DEV__) console.error('[warehouseStore] deleteInternalNote:', error)
-      return { error: getErrorMessage(error, 'delete') }
     }
     set((s) => ({
       internalNotes: s.internalNotes.filter((n) => n.id !== id),

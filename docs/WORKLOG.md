@@ -4,6 +4,14 @@ Nhật ký thay đổi có ý nghĩa (DEV ghi sau mỗi task theo `docs/project/
 
 ---
 
+## [2026-12-31] — fix: deleting notes and already deleted products
+
+- `deleteInternalNote` removes the image and thumbnail only after the note row is deleted
+- Deleting a product or note that is already gone (deleted on another phone, or the answer was lost) now succeeds instead of showing an error; a signed-in read confirms it first
+- `npm run typecheck` and `npm test` pass; not tried on a phone
+
+---
+
 ## [2026-12-31] — fix: a refused product delete keeps the image
 
 - KI-093: `deleteProduct` removes the image and thumbnail only after the product row is deleted

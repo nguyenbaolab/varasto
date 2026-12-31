@@ -9,9 +9,13 @@ const IMAGES = ['p1.jpg', 'thumbs/p1_1.jpg']
 let bucket
 let tables
 
-function useDb(options) {
+function useDb({ signedIn = true, ...options } = {}) {
   const db = fakeDb(tables, options)
-  globalThis.__supabase = { from: db.from, storage: { from: () => bucket } }
+  globalThis.__supabase = {
+    from: db.from,
+    storage: { from: () => bucket },
+    auth: { getSession: async () => ({ data: { session: signedIn ? {} : null } }) },
+  }
   return db
 }
 
@@ -67,12 +71,66 @@ test('a delete the server rejects keeps the image', async () => {
   assertNothingRemoved()
 })
 
-test('a delete that removes no row keeps the image', async () => {
-  // Row level security hides the row instead of returning an error.
-  const db = fakeDb({ products: [], inventory_entries: [] })
-  globalThis.__supabase = { from: db.from, storage: { from: () => bucket } }
+test('a delete that removes no row while the product remains keeps the image', async () => {
+  // Row level security skips the row instead of returning an error.
+  const db = useDb()
+  globalThis.__supabase.from = (table) => {
+    const builder = db.from(table)
+    builder.delete = () => builder.in('id', [])
+    return builder
+  }
   await assert.rejects(remove())
   assertNothingRemoved()
+})
+
+test('a product already deleted elsewhere is removed from the list with its image', async () => {
+  tables.products = []
+  useDb()
+  await remove()
+  assert.deepEqual(bucket.names(), [])
+  assert.deepEqual(listed(), [])
+})
+
+test('deleting again after a lost answer succeeds', async () => {
+  // The server removed the row, but the app only saw an error.
+  const db = useDb()
+  let lost = true
+  globalThis.__supabase.from = (table) => {
+    const builder = db.from(table)
+    const remove = builder.delete
+    builder.delete = () => {
+      remove()
+      if (lost) {
+        lost = false
+        const then = builder.then
+        builder.then = (resolve, reject) =>
+          then(() => ({ data: null, error: { message: 'Network request failed' } })).then(resolve, reject)
+      }
+      return builder
+    }
+    return builder
+  }
+  await assert.rejects(remove())
+  assert.deepEqual(bucket.names(), IMAGES)
+  await remove()
+  assert.deepEqual(bucket.names(), [])
+  assert.deepEqual(listed(), [])
+})
+
+test('a delete that removes no row and cannot be confirmed keeps the image', async () => {
+  tables.products = []
+  useDb({ failRequest: (request) => request.table === 'products' && request.number > 2 })
+  await assert.rejects(remove())
+  assert.deepEqual(bucket.calls.remove, [])
+  assert.deepEqual(listed(), ['p1'])
+})
+
+test('an empty answer without a session does not count as deleted', async () => {
+  tables.products = []
+  useDb({ signedIn: false })
+  await assert.rejects(remove())
+  assert.deepEqual(bucket.calls.remove, [])
+  assert.deepEqual(listed(), ['p1'])
 })
 
 test('an image that cannot be removed does not fail the delete', async () => {
