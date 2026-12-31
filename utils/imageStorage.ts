@@ -97,3 +97,22 @@ export async function removeImageWithThumbnails(
   }
   await removeThumbnails(bucket, objectPath)
 }
+
+/** True for a picture of the record stored under `base`: `<base>.jpg` or `<base>-<number>.jpg`. */
+export function isImageOf(objectPath: string, base: string): boolean {
+  return objectPath.startsWith(base) && /^(-\d+)?\.jpg$/.test(objectPath.slice(base.length))
+}
+
+/** Deletes every picture a record has had, including uploads that were never saved on its row. */
+export async function removeRecordImages(bucket: BucketApi, base: string): Promise<void> {
+  // Older app builds used this one name.
+  await removeImageWithThumbnails(bucket, `${base}.jpg`)
+
+  const slash = base.lastIndexOf('/')
+  const folder = base.slice(0, Math.max(slash, 0))
+  const { data } = await bucket.list(folder, { search: base.slice(slash + 1), limit: 100 })
+  for (const file of data ?? []) {
+    const path = folder ? `${folder}/${file.name}` : file.name
+    if (isImageOf(path, base)) await removeImageWithThumbnails(bucket, path)
+  }
+}

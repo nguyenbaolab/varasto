@@ -4,6 +4,16 @@ Nhật ký thay đổi có ý nghĩa (DEV ghi sau mỗi task theo `docs/project/
 
 ---
 
+## [2026-12-31] — fix: a failed save no longer loses the old picture
+
+- Every upload gets its own file (`{id}-{number}.jpg`, notes under `notes/`), so it never overwrites the picture in use
+- Replacing or removing a product or note picture deletes the old file only after the row is saved; a product update that changes no row now counts as failed
+- Deleting a product or note also removes files left by failed saves
+- Files from older builds keep working; a phone on an older build may leave unused files behind
+- `npm run typecheck` and `npm test` pass; not tried on a phone
+
+---
+
 ## [2026-12-31] — fix: deleting notes and already deleted products
 
 - `deleteInternalNote` removes the image and thumbnail only after the note row is deleted

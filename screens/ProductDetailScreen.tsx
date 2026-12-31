@@ -42,7 +42,7 @@ import {
 } from '../types'
 import { checkConflict } from '../utils/conflictUtils'
 import { LotEditFields, useLotEditor } from '../components/LotEditor'
-import { pickImage, uploadProductImage, deleteProductImage } from '../utils/imageUtils'
+import { pickImage, uploadProductImage } from '../utils/imageUtils'
 import { getErrorMessage } from '../utils/errorMessages'
 import {
   formatSplitQtyLabel,
@@ -784,7 +784,6 @@ export default function ProductDetailScreen() {
           void (async () => {
             try {
               await removeProductImage(product.id)
-              await deleteProductImage(product.id)
               setProduct((prev) => (prev ? { ...prev, image_url: undefined } : prev))
             } catch {
               Alert.alert('Lỗi', 'Có lỗi khi xóa ảnh')

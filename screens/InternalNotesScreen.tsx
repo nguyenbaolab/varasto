@@ -21,7 +21,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useThemeStore } from '../stores/themeStore'
 import { useCanWrite } from '../stores/authStore'
 import { normalizeText } from '../utils/textUtils'
-import { deleteNoteImage, pickImage, uploadNoteImage } from '../utils/imageUtils'
+import { pickImage, uploadNoteImage } from '../utils/imageUtils'
 import type { InternalNote, InternalNoteFolder, Product } from '../types'
 import ImageViewerModal from '../components/ImageViewerModal'
 import ProductImage from '../components/ProductImage'
@@ -427,13 +427,6 @@ export default function InternalNotesScreen() {
 
       if (imageChanged) {
         if (!editImageUri) {
-          if (editNote.image_url) {
-            try {
-              await deleteNoteImage(editNote.id)
-            } catch {
-              /* bỏ qua */
-            }
-          }
           imageUrlParam = null
         } else if (isLocalImageUri(editImageUri)) {
           try {
@@ -500,7 +493,8 @@ export default function InternalNotesScreen() {
             if (!uri) return
             try {
               const url = await uploadNoteImage(note.id, uri)
-              await updateInternalNote(note.id, note.reason, url)
+              const { error } = await updateInternalNote(note.id, note.reason, url)
+              if (error) Alert.alert('Lỗi', error)
             } catch {
               Alert.alert('Lỗi', 'Không thể upload ảnh.')
             }
@@ -515,7 +509,8 @@ export default function InternalNotesScreen() {
             if (!uri) return
             try {
               const url = await uploadNoteImage(note.id, uri)
-              await updateInternalNote(note.id, note.reason, url)
+              const { error } = await updateInternalNote(note.id, note.reason, url)
+              if (error) Alert.alert('Lỗi', error)
             } catch {
               Alert.alert('Lỗi', 'Không thể upload ảnh.')
             }

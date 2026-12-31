@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../lib/supabase'
-import { deleteProductImage, deleteNoteImage } from '../utils/imageUtils'
+import { deleteProductImage, deleteNoteImage, deleteReplacedImage } from '../utils/imageUtils'
 import { getErrorMessage } from '../utils/errorMessages'
 import { normalizeText } from '../utils/textUtils'
 import { fetchAllRows } from '../utils/fetchAllRows'
@@ -415,6 +415,12 @@ async function isRowGone(table: 'products' | 'internal_notes', id: string): Prom
   if (!auth.session) return false
   const { data, error } = await supabase.from(table).select('id').eq('id', id).limit(1)
   return !error && data?.length === 0
+}
+
+/** The picture a row points to right now; null when there is none or it cannot be read. */
+async function storedImageUrl(table: 'products' | 'internal_notes', id: string): Promise<string | null> {
+  const { data } = await supabase.from(table).select('image_url').eq('id', id).maybeSingle()
+  return (data as { image_url?: string | null } | null)?.image_url ?? null
 }
 
 /** Records the outcome of one load; returns the message for the caller. */
@@ -1677,16 +1683,18 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   updateProductImage: async (productId, url) => {
-    const { error } = await supabase
+    const previous = await storedImageUrl('products', productId)
+    const { data: saved, error } = await supabase
       .from('products')
       .update({ image_url: url })
       .eq('id', productId)
+      .select('id')
 
-    if (error) {
+    // An update can change no row without returning an error.
+    if (error || !saved?.length) {
       if (__DEV__) console.error('[warehouseStore] updateProductImage:', error)
       throw new Error(getErrorMessage(error, 'upload'))
     }
-
     set((s) => ({
       products: s.products.map((p) =>
         p.id === productId ? { ...p, image_url: url } : p
@@ -1700,15 +1708,18 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           : entry
       ),
     }))
+    await deleteReplacedImage('product', productId, previous, url)
   },
 
   removeProductImage: async (productId) => {
-    const { error } = await supabase
+    const previous = await storedImageUrl('products', productId)
+    const { data: saved, error } = await supabase
       .from('products')
       .update({ image_url: null })
       .eq('id', productId)
+      .select('id')
 
-    if (error) {
+    if (error || !saved?.length) {
       if (__DEV__) console.error('[warehouseStore] removeProductImage:', error)
       throw new Error(getErrorMessage(error, 'delete'))
     }
@@ -1726,6 +1737,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           : entry
       ),
     }))
+    await deleteReplacedImage('product', productId, previous, null)
   },
 
   addZone: async (data) => {
@@ -2423,6 +2435,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     if (productId !== undefined) payload.product_id = productId
     if (customName !== undefined) payload.custom_product_name = customName
     if (folderId !== undefined) payload.folder_id = folderId
+    const previous = imageUrl === undefined ? null : await storedImageUrl('internal_notes', id)
     const { data, error } = await supabase
       .from('internal_notes')
       .update(payload)
@@ -2437,11 +2450,12 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     set((s) => ({
       internalNotes: s.internalNotes.map((n) => (n.id === note.id ? note : n)),
     }))
+    // The old picture goes only now that the row no longer points to it.
+    if (previous) await deleteReplacedImage('note', id, previous, note.image_url)
     return { error: null }
   },
 
   deleteInternalNote: async (id) => {
-    const note = get().internalNotes.find((n) => n.id === id)
     const { data: deleted, error } = await supabase
       .from('internal_notes')
       .delete()
@@ -2452,13 +2466,11 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       return { error: getErrorMessage(error, 'delete') }
     }
 
-    // The image goes only once the note is gone; a leftover file is harmless.
-    if (note?.image_url) {
-      try {
-        await deleteNoteImage(id)
-      } catch {
-        /* the note is already deleted */
-      }
+    // The images go only once the note is gone; a leftover file is harmless.
+    try {
+      await deleteNoteImage(id)
+    } catch {
+      /* the note is already deleted */
     }
     set((s) => ({
       internalNotes: s.internalNotes.filter((n) => n.id !== id),

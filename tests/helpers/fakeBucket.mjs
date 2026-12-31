@@ -19,9 +19,10 @@ export function fakeBucket(initial = {}, { failUpload, failList, failRemove } = 
     async list(folder, { search = '', limit = 100, offset = 0 } = {}) {
       calls.list.push({ folder, search })
       if (failList) return { data: null, error: { message: 'list refused' } }
+      const prefix = folder ? `${folder}/` : ''
       const data = [...files.keys()]
-        .filter((path) => path.startsWith(`${folder}/`) && !path.slice(folder.length + 1).includes('/'))
-        .map((path) => ({ name: path.slice(folder.length + 1) }))
+        .filter((path) => path.startsWith(prefix) && !path.slice(prefix.length).includes('/'))
+        .map((path) => ({ name: path.slice(prefix.length) }))
         .filter((file) => file.name.includes(search))
         .sort((a, b) => a.name.localeCompare(b.name))
         .slice(offset, offset + limit)

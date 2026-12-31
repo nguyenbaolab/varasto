@@ -2,8 +2,13 @@ import * as ImagePicker from 'expo-image-picker'
 import { ImageManipulator, SaveFormat, manipulateAsync } from 'expo-image-manipulator'
 import * as FileSystem from 'expo-file-system/legacy'
 import { supabase } from '../lib/supabase'
-import { removeImageWithThumbnails, saveImageWithThumbnail } from './imageStorage'
-import { IMAGE_BUCKET, THUMB_QUALITY, THUMB_SIDE } from './thumbnails'
+import {
+  isImageOf,
+  removeImageWithThumbnails,
+  removeRecordImages,
+  saveImageWithThumbnail,
+} from './imageStorage'
+import { IMAGE_BUCKET, THUMB_QUALITY, THUMB_SIDE, parseImageUrl } from './thumbnails'
 const MAX_IMAGE_SIDE = 1200
 const JPEG_COMPRESS = 0.8
 
@@ -21,13 +26,18 @@ const cameraPickerOptions: ImagePicker.ImagePickerOptions = {
   quality: 1,
 }
 
-function storagePath(productId: string): string {
-  return `${productId}.jpg`
+type ImageOwner = 'product' | 'note'
+
+/** Note images live in their own folder, apart from product images. */
+function imageBase(owner: ImageOwner, id: string): string {
+  return owner === 'note' ? `notes/${id}` : id
 }
 
-/** Path ảnh note — subfolder riêng, không đụng ảnh SP */
-function noteImagePath(noteId: string): string {
-  return `notes/${noteId}.jpg`
+let lastStamp = 0
+/** Never repeats, so an upload gets its own file and cannot overwrite the picture in use. */
+function uploadStamp(): string {
+  lastStamp = Math.max(Date.now(), lastStamp + 1)
+  return String(lastStamp)
 }
 
 async function readUriAsUploadBuffer(uri: string): Promise<ArrayBuffer> {
@@ -116,14 +126,15 @@ async function makeThumbnail(source: {
 }
 
 /** Compresses the picked image and stores it with its thumbnail; returns the public URL. */
-async function uploadImage(objectPath: string, uri: string): Promise<string> {
+async function uploadImage(base: string, uri: string): Promise<string> {
   const compressed = await compressImage(uri)
+  const stamp = uploadStamp()
   return saveImageWithThumbnail({
     bucket: supabase.storage.from(IMAGE_BUCKET),
-    objectPath,
+    objectPath: `${base}-${stamp}.jpg`,
     original: await readUriAsUploadBuffer(compressed.uri),
     makeThumbnail: () => makeThumbnail(compressed),
-    version: String(Date.now()),
+    version: stamp,
     onThumbnailError: (error) => {
       if (__DEV__) console.warn('[imageUtils] thumbnail failed, original kept:', error)
     },
@@ -135,7 +146,7 @@ async function uploadImage(objectPath: string, uri: string): Promise<string> {
  */
 export async function uploadProductImage(productId: string, uri: string): Promise<string> {
   try {
-    return await uploadImage(storagePath(productId), uri)
+    return await uploadImage(imageBase('product', productId), uri)
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] uploadProductImage:', error)
     throw new Error('Upload that bai')
@@ -143,11 +154,11 @@ export async function uploadProductImage(productId: string, uri: string): Promis
 }
 
 /**
- * Compresses and uploads an internal note image to Storage `notes/{noteId}.jpg` (with a thumbnail).
+ * Compresses and uploads an internal note image to Storage `notes/` (with a thumbnail).
  */
 export async function uploadNoteImage(noteId: string, uri: string): Promise<string> {
   try {
-    return await uploadImage(noteImagePath(noteId), uri)
+    return await uploadImage(imageBase('note', noteId), uri)
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] uploadNoteImage:', error)
     throw new Error('Upload ảnh ghi chú thất bại')
@@ -155,21 +166,42 @@ export async function uploadNoteImage(noteId: string, uri: string): Promise<stri
 }
 
 /**
- * Deletes a product image and its thumbnail from Storage; missing files are ignored.
+ * Deletes the picture a row no longer points to. Call only after the row is saved.
+ * A file of another record is never touched, and a leftover file is harmless, so
+ * this never throws.
+ */
+export async function deleteReplacedImage(
+  owner: ImageOwner,
+  id: string,
+  previousUrl: string | null | undefined,
+  currentUrl: string | null | undefined,
+): Promise<void> {
+  const previous = parseImageUrl(previousUrl)?.objectPath
+  if (!previous || previous === parseImageUrl(currentUrl)?.objectPath) return
+  if (!isImageOf(previous, imageBase(owner, id))) return
+  try {
+    await removeImageWithThumbnails(supabase.storage.from(IMAGE_BUCKET), previous)
+  } catch (error) {
+    if (__DEV__) console.warn('[imageUtils] deleteReplacedImage:', error)
+  }
+}
+
+/**
+ * Deletes every image of a deleted product, with thumbnails; missing files are ignored.
  */
 export async function deleteProductImage(productId: string): Promise<void> {
   try {
-    await removeImageWithThumbnails(supabase.storage.from(IMAGE_BUCKET), storagePath(productId))
+    await removeRecordImages(supabase.storage.from(IMAGE_BUCKET), imageBase('product', productId))
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] deleteProductImage:', error)
     throw new Error('Xoa anh that bai')
   }
 }
 
-/** Deletes a note image and its thumbnail from Storage; missing files are ignored. */
+/** Deletes every image of a deleted note, with thumbnails; missing files are ignored. */
 export async function deleteNoteImage(noteId: string): Promise<void> {
   try {
-    await removeImageWithThumbnails(supabase.storage.from(IMAGE_BUCKET), noteImagePath(noteId))
+    await removeRecordImages(supabase.storage.from(IMAGE_BUCKET), imageBase('note', noteId))
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] deleteNoteImage:', error)
     throw new Error('Xóa ảnh ghi chú thất bại')
