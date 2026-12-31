@@ -34,4 +34,4 @@ Order: dated lots that are not overdue (earliest first), then lots without a dat
 
 ## varasto-viewer
 
-The viewer has its own, older rule: a lot expiring today is shown as expired, and empty lots and `ignore_expiry_warning` are not treated as above.
+The viewer uses the same day boundaries and labels on the viewer's machine: a lot expiring today is not expired, and "Ẩn hàng hết hạn" keeps it. The open page updates when the day changes. Unlike the app, it does not leave out empty lots, archived products or products with `ignore_expiry_warning`.
