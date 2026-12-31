@@ -518,12 +518,13 @@ CREATE POLICY internal_notes_mutate_staff_plus ON internal_notes
   USING (public.is_current_user_at_least_staff())
   WITH CHECK (public.is_current_user_at_least_staff());
 
--- F31 folders: authenticated read; authenticated write (client vẫn gate canWrite)
+-- F31 folders: authenticated read; staff+ write
 CREATE POLICY "authenticated read folders" ON internal_note_folders
   FOR SELECT TO authenticated USING (true);
 CREATE POLICY "staff write folders" ON internal_note_folders
   FOR ALL TO authenticated
-  USING (true) WITH CHECK (true);
+  USING (public.is_current_user_at_least_staff())
+  WITH CHECK (public.is_current_user_at_least_staff());
 
 -- RLS audit_logs (SEC-11): chỉ authenticated SELECT, không INSERT/UPDATE/DELETE từ client
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
