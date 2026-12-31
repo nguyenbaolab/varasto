@@ -4,6 +4,14 @@ Nhật ký thay đổi có ý nghĩa (DEV ghi sau mỗi task theo `docs/project/
 
 ---
 
+## [2026-12-31] — fix: a refused product delete keeps the image
+
+- KI-093: `deleteProduct` removes the image and thumbnail only after the product row is deleted
+- A failed stock check or a delete that removes no row now stops with an error
+- `npm run typecheck` and `npm test` pass; not tried on a phone
+
+---
+
 ## [2026-12-28] — feat: one expiry rule, reminders, picking order, date input
 
 - One lot status rule on the phone's calendar day; empty, archived and opted-out lots are left out of every warning and count (`docs/EXPIRY.md`)

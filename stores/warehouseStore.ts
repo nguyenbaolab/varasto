@@ -1494,28 +1494,39 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   deleteProduct: async (productId) => {
-    try {
-      await deleteProductImage(productId)
-    } catch (_) {
-      /* bo qua neu khong co anh */
-    }
-
-    const { data: linked } = await supabase
+    const { data: linked, error: linkedError } = await supabase
       .from('inventory_entries')
       .select('id')
       .eq('product_id', productId)
       .limit(1)
 
+    // Deleting a product cascades to its lots, so an unanswered check must stop here.
+    if (linkedError) {
+      if (__DEV__) console.error('[warehouseStore] deleteProduct:', linkedError)
+      throw new Error(getErrorMessage(linkedError, 'delete'))
+    }
     if (linked && linked.length > 0) {
       throw new Error(
         'Sản phẩm vẫn còn tồn kho. Vui lòng điều chỉnh tất cả lô hàng về 0 trước khi xóa.',
       )
     }
 
-    const { error } = await supabase.from('products').delete().eq('id', productId)
-    if (error) {
+    const { data: deleted, error } = await supabase
+      .from('products')
+      .delete()
+      .eq('id', productId)
+      .select('id')
+    // A delete can affect no row without returning an error.
+    if (error || !deleted?.length) {
       if (__DEV__) console.error('[warehouseStore] deleteProduct:', error)
       throw new Error(getErrorMessage(error, 'delete'))
+    }
+
+    // The image goes only once the product is gone; a leftover file is harmless.
+    try {
+      await deleteProductImage(productId)
+    } catch {
+      /* the product is already deleted */
     }
 
     set((s) => ({

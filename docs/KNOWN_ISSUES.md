@@ -8,7 +8,8 @@
 - **File liên quan:** `stores/warehouseStore.ts` (`deleteProduct`)
 - **Mô tả:** The image (and its thumbnail) is deleted first; when the delete is then refused because lots still exist, the product stays with a broken `image_url`.
 - **Hướng fix:** Check for linked lots and delete the row first, remove the image afterwards.
-- **Trạng thái:** Open (found while adding thumbnails; not part of that change)
+- **Trạng thái:** Resolved
+- **Fixed:** The lot check runs first and a failed check stops the delete; the row is deleted and confirmed; only then are the image and thumbnail removed (`tests/deleteProduct.test.mjs`).
 
 ---
 
