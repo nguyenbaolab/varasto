@@ -146,7 +146,11 @@ export default function ZonePickerScreen() {
     setMoving(true)
     try {
       markOwnMutation?.()
-      await updateInventoryEntry(entryId, { zone_id: targetZone.id, tier: targetTier })
+      const { error } = await updateInventoryEntry(entryId, { zone_id: targetZone.id, tier: targetTier })
+      if (error) {
+        Alert.alert('Lỗi', error)
+        return
+      }
       setTierPickZone(null)
       navigation.goBack()
     } catch {

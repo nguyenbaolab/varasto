@@ -156,7 +156,12 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
           return
         }
       } else {
-        await store.updateInventoryEntry(lot.id, patch)
+        const { error } = await store.updateInventoryEntry(lot.id, patch)
+        if (error) {
+          // The form stays open so the change can be sent again.
+          Alert.alert('Chưa lưu', error)
+          return
+        }
       }
       if (barcode) await store.upsertProductBarcode(lot.product_id, barcode)
       // The new timestamp, so editing again does not report our own change.

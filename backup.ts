@@ -78,7 +78,7 @@ const tables: TableName[] = [
   'stock_write_offs',
 ]
 
-// Bảng cài sau: database chưa có thì bỏ qua thay vì làm hỏng cả bản sao lưu.
+// Added later: skipped while the database lacks it, instead of failing the whole backup.
 const optionalTables: TableName[] = ['stock_write_offs']
 
 async function fetchAllRows(table: TableName): Promise<unknown[]> {

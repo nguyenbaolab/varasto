@@ -295,8 +295,8 @@ export default function AddInventoryScreen() {
           {
             text: 'Cộng thêm',
             onPress: async () => {
-              // Đi qua store để state local cập nhật ngay; cộng vào tồn hiện tại,
-              // không ghi đè lần huỷ/lấy hàng xảy ra khi hộp này đang mở.
+              // Through the store so local state updates at once. Adds to the stock held
+              // now, keeping any write-off or picking made while this dialog was open.
               const added = await useWarehouseStore
                 .getState()
                 .addToLot(duplicatedLot.id, quantity, { notes: batchNote.trim() || undefined })
@@ -313,7 +313,7 @@ export default function AddInventoryScreen() {
       return
     }
 
-    await addInventoryEntry({
+    const { error: addError } = await addInventoryEntry({
       product_id: selectedProduct.id,
       zone_id: selectedZoneId,
       tier: selectedTier,
@@ -322,6 +322,11 @@ export default function AddInventoryScreen() {
       expiry_date: expiryDateIso,
       notes: batchNote.trim() || undefined,
     })
+    if (addError) {
+      setIsSaving(false)
+      Alert.alert('Chưa lưu', addError)
+      return
+    }
     if (lotBarcode.trim()) {
       await upsertProductBarcode(selectedProduct.id, lotBarcode.trim())
     }

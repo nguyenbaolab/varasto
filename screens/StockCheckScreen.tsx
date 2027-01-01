@@ -108,7 +108,8 @@ export default function StockCheckScreen() {
   async function handleToggle(entry: InventoryEntry) {
     if (!canWrite) return
     try {
-      await updateInventoryEntry(entry.id, { is_checked: !entry.is_checked })
+      const { error } = await updateInventoryEntry(entry.id, { is_checked: !entry.is_checked })
+      if (error) Alert.alert('Lỗi', error)
     } catch (e) {
       Alert.alert('Lỗi', 'Không thể cập nhật trạng thái kiểm hàng.')
       if (__DEV__) console.error('[StockCheck] toggle is_checked:', e)

@@ -161,6 +161,35 @@ export type MoveLotResult = { status: 'saved' | 'conflict' | 'empty' | 'gone' | 
 
 export type AddToOrderResult = 'added' | 'exists' | 'error'
 
+/** `changed`: the list no longer had the status this screen showed, so nothing was written. */
+export type PickingStatusResult = { status: 'saved' | 'changed' | 'error' }
+
+/**
+ * Moves a list from one status to another only if it still has the first, so an
+ * old screen cannot reopen a completed list and deduct its lines again.
+ */
+async function movePickingStatus(
+  id: string,
+  from: PickingList['status'],
+  to: PickingList['status'],
+): Promise<PickingStatusResult> {
+  const { data, error } = await supabase
+    .from('picking_lists')
+    .update({ status: to })
+    .eq('id', id)
+    .eq('status', from)
+    .select('*')
+  const updated = (data as PickingList[] | null)?.[0]
+  if (error || !updated) {
+    await useWarehouseStore.getState().fetchPickingLists()
+    return { status: error ? 'error' : 'changed' }
+  }
+  useWarehouseStore.setState((s) => ({
+    pickingLists: s.pickingLists.map((list) => (list.id === id ? updated : list)),
+  }))
+  return { status: 'saved' }
+}
+
 export type WriteOffInput = {
   /** Made when the form opens and kept for retries. */
   requestId: string
@@ -361,8 +390,8 @@ type WarehouseStore = {
   ) => Promise<void>
   addProduct: (data: Partial<Product>) => Promise<Product | null>
   deleteProduct: (productId: string) => Promise<void>
-  addInventoryEntry: (data: Partial<InventoryEntry>) => Promise<void>
-  updateInventoryEntry: (id: string, data: Partial<InventoryEntry>) => Promise<void>
+  addInventoryEntry: (data: Partial<InventoryEntry>) => Promise<{ error: string | null }>
+  updateInventoryEntry: (id: string, data: Partial<InventoryEntry>) => Promise<{ error: string | null }>
   /** Saves `data` only if the lot still holds `expectedQuantity`. */
   updateLotIfQuantity: (
     id: string,
@@ -439,9 +468,9 @@ type WarehouseStore = {
   updatePickingItem: (id: string, data: Partial<PickingListItem>) => Promise<void>
   deletePickingItem: (id: string) => Promise<void>
   togglePickedItem: (id: string, is_picked: boolean) => Promise<void>
-  startPicking: (id: string) => Promise<void>
+  startPicking: (id: string) => Promise<PickingStatusResult>
   /** in_progress → draft; giữ nguyên is_picked trên items */
-  revertPickingToDraft: (id: string) => Promise<void>
+  revertPickingToDraft: (id: string) => Promise<PickingStatusResult>
   completePicking: (id: string) => Promise<{
     success: boolean
     deducted: number
@@ -1645,11 +1674,15 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   },
 
   addInventoryEntry: async (data) => {
-    const { data: created } = await supabase
+    const { data: created, error } = await supabase
       .from('inventory_entries')
       .insert(data)
       .select('*, product:products(*), zone:zones(*)')
       .single()
+    if (error) {
+      if (__DEV__) console.error('[warehouseStore] addInventoryEntry:', error)
+      return { error: getErrorMessage(error, 'create') }
+    }
     if (created) {
       set((s) => ({
         inventoryEntries: [...s.inventoryEntries.filter((entry) => entry.id !== created.id), created],
@@ -1658,14 +1691,21 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           : s.expiryEntries,
       }))
     }
+    return { error: null }
   },
 
   updateInventoryEntry: async (id, data) => {
-    await supabase.from('inventory_entries').update(data).eq('id', id)
+    const { data: rows, error } = await supabase.from('inventory_entries').update(data).eq('id', id).select('id')
+    // No row: the lot is gone, or the account may no longer write it.
+    if (error || !rows?.length) {
+      if (__DEV__) console.error('[warehouseStore] updateInventoryEntry:', error)
+      return { error: getErrorMessage(error, 'update') }
+    }
     set((s) => ({
       ...patchLot(s, id, data),
       expiryEntries: patchExpiryEntries(s, id, data),
     }))
+    return { error: null }
   },
 
   updateLotIfQuantity: async (id, data, expectedQuantity) => {
@@ -2327,14 +2367,10 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     await get().updatePickingItem(id, { is_picked })
   },
 
-  startPicking: async (id) => {
-    await get().updatePickingList(id, { status: 'in_progress' })
-  },
+  startPicking: (id) => movePickingStatus(id, 'draft', 'in_progress'),
 
   // Chỉ đổi status; không đụng is_picked (user có thể đã tick một phần)
-  revertPickingToDraft: async (id) => {
-    await get().updatePickingList(id, { status: 'draft' })
-  },
+  revertPickingToDraft: (id) => movePickingStatus(id, 'in_progress', 'draft'),
 
   // Must never deduct a line twice: a retry, a second device or a lost reply may
   // leave stock too high (and say so), not too low.

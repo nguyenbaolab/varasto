@@ -392,6 +392,14 @@ export default function PickingDetailScreen() {
     ])
   }
 
+  function reportStatusChange({ status }: { status: 'saved' | 'changed' | 'error' }) {
+    if (status === 'changed') {
+      Alert.alert('Chưa đổi', 'Đơn này vừa được đổi trạng thái trên máy khác. Kiểm tra lại.')
+    } else if (status === 'error') {
+      Alert.alert('Lỗi', 'Không đổi được trạng thái đơn. Kiểm tra mạng và thử lại.')
+    }
+  }
+
   function requestStartPicking() {
     if (!pickingList || !canWrite) return
     if (items.length === 0) {
@@ -403,7 +411,7 @@ export default function PickingDetailScreen() {
       {
         text: 'Bắt đầu',
         onPress: () => {
-          void startPicking(pickingList.id)
+          void startPicking(pickingList.id).then(reportStatusChange)
         },
       },
     ])
@@ -420,7 +428,7 @@ export default function PickingDetailScreen() {
         {
           text: 'Đồng ý',
           onPress: () => {
-            void revertPickingToDraft(pickingList.id)
+            void revertPickingToDraft(pickingList.id).then(reportStatusChange)
           },
         },
       ],
