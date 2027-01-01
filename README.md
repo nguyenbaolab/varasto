@@ -32,7 +32,7 @@ All screenshots use invented sample data and a local stand-in for the backend. T
 - **Daily operations.** Product catalog, two-level categories, picking lists that deduct stock when completed, purchase lists, internal notes, a dashboard and optional local expiry reminders.
 - **Access control.** Email and password sign-in, optional fingerprint or Face ID, logout after 20 minutes of inactivity, roles (`super_admin`, `admin`, `staff`, `guest`) and Row Level Security in the database.
 
-> **Write-off setup:** the SQL that creates the `stock_write_offs` table and the `write_off_lot` function is not in this repository yet. Without them the write-off button is hidden, the report says the feature is not installed, and the rest of the app works.
+> **Write-off setup:** write-offs need the `stock_write_offs` table and the `write_off_lot` function. `schema.sql` includes them; for an existing database run [`20270101000000_add_stock_write_offs.sql`](supabase/migrations/20270101000000_add_stock_write_offs.sql). Without them the write-off button is hidden, the report says the feature is not installed, and the rest of the app works.
 
 ### Companion web viewer
 
