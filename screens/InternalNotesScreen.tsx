@@ -402,15 +402,20 @@ export default function InternalNotesScreen() {
         Alert.alert('Lỗi', result.error ?? 'Không thể tạo ghi chú.')
         return
       }
+      let pictureLost = false
       if (createImageUri && result.note.id) {
         try {
           const url = await uploadNoteImage(result.note.id, createImageUri)
-          await updateInternalNote(result.note.id, createReason.trim(), url)
+          pictureLost = !!(await updateInternalNote(result.note.id, createReason.trim(), url)).error
         } catch {
-          /* Ảnh upload thất bại — note vẫn tạo được */
+          pictureLost = true
         }
       }
+      // The note exists either way, so the form closes to avoid creating it twice.
       closeCreateModal()
+      if (pictureLost) {
+        Alert.alert('Chưa lưu được ảnh', 'Ghi chú đã được tạo nhưng chưa có ảnh. Mở ghi chú để thêm lại.')
+      }
     } finally {
       setSaving(false)
       setUploadingImage(false)
