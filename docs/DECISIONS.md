@@ -333,16 +333,16 @@ Các quyết định quan trọng đã chốt cho Varasto.
 ### F08 — Xóa ảnh xóa luôn trên Storage
 
 - **Ngày:** tháng 5/2026
-- **Quyết định:** Khi user xóa ảnh hoặc xóa sản phẩm → xóa file trên Supabase Storage trước, sau đó xóa/update DB.
-- **Lý do:** Giữ Storage sạch; tránh file mồ côi tích lũy dài hạn.
+- **Quyết định:** Khi user xóa ảnh, đổi ảnh, xóa sản phẩm hoặc xóa ghi chú → xóa/update dòng DB trước, chỉ xóa file trên Supabase Storage khi dòng đã lưu. Lưu lỗi thì ảnh cũ giữ nguyên.
+- **Lý do:** Giữ Storage sạch mà không mất ảnh đang dùng; file thừa vô hại hơn ảnh bị mất.
 
 ---
 
-### F08 — 1 ảnh/SP, path `{productId}.jpg` (ghi đè)
+### F08 — 1 ảnh/SP, mỗi lần upload một file mới
 
 - **Ngày:** tháng 5/2026
-- **Quyết định:** Mỗi SP 1 ảnh, lưu tại `product-images/{productId}.jpg`. Upload mới ghi đè file cũ — không tích lũy file thừa.
-- **Lý do:** Đơn giản, không cần quản lý nhiều file per SP.
+- **Quyết định:** Mỗi SP 1 ảnh, lưu tại `product-images/{productId}-{số}.jpg` (ghi chú: `notes/{noteId}-{số}.jpg`). Upload mới tạo file mới, file cũ bị xóa sau khi dòng đã lưu. Ảnh cũ tên `{productId}.jpg` vẫn dùng được. Xóa sản phẩm / ghi chú dọn mọi file còn lại (kể cả ảnh ghi chú bị xóa theo sản phẩm).
+- **Lý do:** Không ghi đè ảnh đang dùng, nên lưu lỗi không làm mất ảnh.
 
 ---
 
