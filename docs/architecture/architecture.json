@@ -1,0 +1,487 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Varasto architecture",
+  "locale": "en",
+  "output": "docs/architecture/architecture.html",
+  "quality_profile": "showcase"
+ },
+ "components": [
+  {
+   "id": "login",
+   "type": "frontend",
+   "label": "Login screen",
+   "sublabel": "password, optional biometrics",
+   "pos": [
+    40,
+    40
+   ],
+   "size": [
+    240,
+    64
+   ]
+  },
+  {
+   "id": "root",
+   "type": "frontend",
+   "label": "App root",
+   "sublabel": "session gate, tabs, 20 min logout",
+   "pos": [
+    40,
+    160
+   ],
+   "size": [
+    240,
+    64
+   ]
+  },
+  {
+   "id": "products",
+   "type": "frontend",
+   "label": "Product + lot screens",
+   "sublabel": "catalog, barcode scan, lots",
+   "pos": [
+    40,
+    280
+   ],
+   "size": [
+    240,
+    64
+   ]
+  },
+  {
+   "id": "orders",
+   "type": "frontend",
+   "label": "Order + picking screens",
+   "sublabel": "picking deducts stock",
+   "pos": [
+    40,
+    520
+   ],
+   "size": [
+    240,
+    64
+   ]
+  },
+  {
+   "id": "notes",
+   "type": "frontend",
+   "label": "Notes + categories",
+   "sublabel": "internal notes, folders, categories",
+   "pos": [
+    40,
+    640
+   ],
+   "size": [
+    240,
+    64
+   ]
+  },
+  {
+   "id": "views",
+   "type": "frontend",
+   "label": "Today, map, dashboard",
+   "sublabel": "expiry, discounts, low stock, audit",
+   "pos": [
+    40,
+    760
+   ],
+   "size": [
+    240,
+    240
+   ]
+  },
+  {
+   "id": "photos",
+   "type": "frontend",
+   "label": "Photos",
+   "sublabel": "camera or library, resize, upload",
+   "pos": [
+    40,
+    1280
+   ],
+   "size": [
+    240,
+    64
+   ]
+  },
+  {
+   "id": "authstore",
+   "type": "backend",
+   "label": "authStore",
+   "sublabel": "profile, role, online users",
+   "pos": [
+    375,
+    160
+   ],
+   "size": [
+    210,
+    64
+   ]
+  },
+  {
+   "id": "store",
+   "type": "backend",
+   "label": "warehouseStore",
+   "sublabel": "locations, stock, lists, notes",
+   "pos": [
+    375,
+    280
+   ],
+   "size": [
+    210,
+    540
+   ]
+  },
+  {
+   "id": "notif",
+   "type": "backend",
+   "label": "Expiry notifications",
+   "sublabel": "local, scheduled on device",
+   "pos": [
+    375,
+    1000
+   ],
+   "size": [
+    210,
+    64
+   ]
+  },
+  {
+   "id": "local",
+   "type": "backend",
+   "label": "warningStore + themeStore",
+   "sublabel": "settings in AsyncStorage",
+   "pos": [
+    375,
+    1100
+   ],
+   "size": [
+    210,
+    64
+   ]
+  },
+  {
+   "id": "auth",
+   "type": "security",
+   "label": "Supabase Auth",
+   "sublabel": "email + password",
+   "pos": [
+    680,
+    40
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "tprof",
+   "type": "database",
+   "label": "user_profiles",
+   "sublabel": "role, disabled flag",
+   "pos": [
+    680,
+    160
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "tnotes",
+   "type": "database",
+   "label": "internal notes + folders",
+   "sublabel": "two tables",
+   "pos": [
+    680,
+    400
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "tlists",
+   "type": "database",
+   "label": "order + picking lists",
+   "sublabel": "four tables",
+   "pos": [
+    680,
+    520
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "taudit",
+   "type": "database",
+   "label": "audit_logs",
+   "sublabel": "written by triggers, read only",
+   "pos": [
+    680,
+    640
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "tcore",
+   "type": "database",
+   "label": "Stock tables + app_settings",
+   "sublabel": "locations, zones, products, lots",
+   "pos": [
+    680,
+    760
+   ],
+   "size": [
+    220,
+    300
+   ]
+  },
+  {
+   "id": "realtime",
+   "type": "messagebus",
+   "label": "Supabase Realtime",
+   "sublabel": "row changes + presence",
+   "pos": [
+    680,
+    1160
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "storage",
+   "type": "cloud",
+   "label": "Supabase Storage",
+   "sublabel": "product-images, public read",
+   "pos": [
+    680,
+    1280
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "writeoff",
+   "type": "frontend",
+   "label": "Write-off form + loss report",
+   "sublabel": "discard stock, monthly report",
+   "pos": [
+    40,
+    400
+   ],
+   "size": [
+    240,
+    64
+   ]
+  },
+  {
+   "id": "twoff",
+   "type": "database",
+   "label": "stock_write_offs",
+   "sublabel": "filled by write_off_lot()",
+   "pos": [
+    680,
+    280
+   ],
+   "size": [
+    220,
+    64
+   ]
+  },
+  {
+   "id": "viewer",
+   "type": "frontend",
+   "label": "varasto-viewer",
+   "sublabel": "web: lot table, draft picking lists",
+   "pos": [
+    970,
+    760
+   ],
+   "size": [
+    200,
+    64
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Phone · Expo app",
+   "wraps": [
+    "login",
+    "root",
+    "products",
+    "orders",
+    "notes",
+    "views",
+    "photos",
+    "authstore",
+    "store",
+    "notif",
+    "local",
+    "writeoff"
+   ],
+   "pad": 20
+  },
+  {
+   "kind": "region",
+   "label": "Supabase · Auth, Postgres + RLS, Realtime, Storage",
+   "wraps": [
+    "auth",
+    "tprof",
+    "tnotes",
+    "tlists",
+    "taudit",
+    "tcore",
+    "realtime",
+    "storage",
+    "twoff"
+   ],
+   "pad": 20
+  },
+  {
+   "kind": "region",
+   "label": "Browser · separate repo",
+   "wraps": [
+    "viewer"
+   ],
+   "pad": 20
+  }
+ ],
+ "connections": [
+  {
+   "id": "signin",
+   "from": "login",
+   "to": "auth",
+   "label": "sign in"
+  },
+  {
+   "id": "boot",
+   "from": "root",
+   "to": "authstore",
+   "label": "load profile"
+  },
+  {
+   "id": "prof",
+   "from": "authstore",
+   "to": "tprof",
+   "label": "select, update"
+  },
+  {
+   "id": "p",
+   "from": "products",
+   "to": "store",
+   "label": "actions"
+  },
+  {
+   "id": "o",
+   "from": "orders",
+   "to": "store",
+   "label": "actions"
+  },
+  {
+   "id": "n",
+   "from": "notes",
+   "to": "store",
+   "label": "actions"
+  },
+  {
+   "id": "v",
+   "from": "views",
+   "to": "store",
+   "label": "read state"
+  },
+  {
+   "id": "snotes",
+   "from": "store",
+   "to": "tnotes",
+   "label": "CRUD"
+  },
+  {
+   "id": "slists",
+   "from": "store",
+   "to": "tlists",
+   "label": "CRUD"
+  },
+  {
+   "id": "saudit",
+   "from": "store",
+   "to": "taudit",
+   "label": "read"
+  },
+  {
+   "id": "score",
+   "from": "store",
+   "to": "tcore",
+   "label": "CRUD"
+  },
+  {
+   "id": "direct",
+   "from": "views",
+   "to": "tcore",
+   "label": "direct queries"
+  },
+  {
+   "id": "nread",
+   "from": "notif",
+   "to": "tcore",
+   "label": "read"
+  },
+  {
+   "id": "cdc",
+   "from": "tcore",
+   "to": "realtime",
+   "label": "changes"
+  },
+  {
+   "id": "push",
+   "from": "realtime",
+   "to": "views",
+   "label": "postgres_changes"
+  },
+  {
+   "id": "upl",
+   "from": "photos",
+   "to": "storage",
+   "label": "upload"
+  },
+  {
+   "id": "w",
+   "from": "writeoff",
+   "to": "store",
+   "label": "write off"
+  },
+  {
+   "id": "swoff",
+   "from": "store",
+   "to": "twoff",
+   "label": "rpc, read"
+  },
+  {
+   "id": "vread",
+   "from": "viewer",
+   "to": "tcore",
+   "label": "read stock"
+  },
+  {
+   "id": "vpick",
+   "from": "viewer",
+   "to": "tlists",
+   "label": "draft lists"
+  }
+ ]
+}
