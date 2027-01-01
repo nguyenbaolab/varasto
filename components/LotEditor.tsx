@@ -25,6 +25,8 @@ import { qtyUnitForLocationType } from '../utils/qtyUnitUtils'
 type Draft = {
   lotId: string
   quantity: string
+  /** Quantity as the lot was opened; only a changed one is written. */
+  openedQuantity: number
   expiry: string
   notes: string
   barcode: string
@@ -40,35 +42,45 @@ export type LotEditorOptions = {
   onReview: () => void
 }
 
-/** Asks what to do with picking lists that still hold a lot being emptied; false = stop. */
-async function confirmEmptyingPickedLot(lotId: string): Promise<boolean> {
+/**
+ * Asks what to do with picking lists that still hold a lot being emptied; null = stop.
+ * Otherwise returns what to run once the lot is empty.
+ */
+export async function askAboutPickedLot(lotId: string): Promise<(() => Promise<void>) | null> {
   await useWarehouseStore.getState().fetchPickingLists()
   const { pickingLists, pickingListItems, deletePickingItem } = useWarehouseStore.getState()
+  const keep = async () => {}
   const listOf = (id: string) => pickingLists.find((l) => l.id === id)
   const active = pickingListItems.filter((item) => {
     if (item.inventory_entry_id !== lotId) return false
     const status = listOf(item.picking_list_id)?.status
     return status === 'draft' || status === 'in_progress'
   })
-  if (active.length === 0) return true
+  if (active.length === 0) return keep
 
   const names = [...new Set(active.map((item) => listOf(item.picking_list_id)?.title ?? 'Đơn lấy hàng'))].join(', ')
-  return new Promise<boolean>((resolve) => {
+  return new Promise((resolve) => {
     Alert.alert('Lô đang trong đơn lấy hàng', `Lô này đang có trong: ${names}. Bạn muốn làm gì?`, [
-      { text: 'Huỷ', style: 'cancel', onPress: () => resolve(false) },
-      { text: 'Giữ nguyên trong đơn', onPress: () => resolve(true) },
+      { text: 'Huỷ', style: 'cancel', onPress: () => resolve(null) },
+      { text: 'Giữ nguyên trong đơn', onPress: () => resolve(keep) },
       {
         text: 'Xóa khỏi đơn lấy hàng',
         style: 'destructive',
-        onPress: () => {
-          void (async () => {
+        onPress: () =>
+          resolve(async () => {
             for (const item of active) await deletePickingItem(item.id)
-            resolve(true)
-          })()
-        },
+          }),
       },
     ])
   })
+}
+
+/** The same question for the editor, which removes the items straight away. */
+async function confirmEmptyingPickedLot(lotId: string): Promise<boolean> {
+  const apply = await askAboutPickedLot(lotId)
+  if (!apply) return false
+  await apply()
+  return true
 }
 
 export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
@@ -78,6 +90,7 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
     setDraft({
       lotId: lot.id,
       quantity: String(lot.quantity_boxes),
+      openedQuantity: lot.quantity_boxes,
       expiry: isoExpiryToDisplay(lot.expiry_date),
       notes: lot.notes ?? '',
       barcode: scannedBarcode ?? lot.barcode ?? '',
@@ -88,7 +101,7 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
 
   const close = () => setDraft(null)
 
-  function set(fields: Partial<Omit<Draft, 'lotId'>>) {
+  function set(fields: Partial<Omit<Draft, 'lotId' | 'openedQuantity'>>) {
     setDraft((current) => (current ? { ...current, ...fields } : current))
   }
 
@@ -105,7 +118,9 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
       Alert.alert('Hạn không hợp lệ', expiry.error)
       return
     }
-    if (quantity === 0 && !(await confirmEmptyingPickedLot(lot.id))) return
+    const openedQuantity = draft.openedQuantity
+    const quantityChanged = quantity !== openedQuantity
+    if (quantityChanged && quantity === 0 && !(await confirmEmptyingPickedLot(lot.id))) return
 
     const store = useWarehouseStore.getState()
     const barcode = draft.barcode.trim()
@@ -118,20 +133,48 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
       isSpecial: draft.isSpecial,
       locationType,
     })
+    // An untouched quantity is left out, so a write-off made meanwhile stays.
+    if (!quantityChanged) delete patch.quantity_boxes
 
-    async function write() {
-      await store.updateInventoryEntry(lot.id, patch)
+    /** `expected` is the quantity the server must still hold for a new one to be saved. */
+    async function write(expected: number) {
+      if (quantityChanged) {
+        const { status } = await store.updateLotIfQuantity(lot.id, patch, expected)
+        if (status !== 'saved') {
+          Alert.alert(
+            'Chưa lưu',
+            status === 'conflict'
+              ? `Số ${unit} của lô vừa thay đổi. Kiểm tra lại rồi sửa.`
+              : status === 'gone'
+                ? 'Lô này đã bị xoá.'
+                : 'Không lưu được. Kiểm tra mạng và thử lại.',
+          )
+          if (status !== 'error') {
+            close()
+            onReview()
+          }
+          return
+        }
+      } else {
+        await store.updateInventoryEntry(lot.id, patch)
+      }
       if (barcode) await store.upsertProductBarcode(lot.product_id, barcode)
       // The new timestamp, so editing again does not report our own change.
       let updatedAt = new Date().toISOString()
+      let current: { quantity_boxes?: number } = {}
       try {
-        const { data } = await supabase.from('inventory_entries').select('updated_at').eq('id', lot.id).maybeSingle()
+        const { data } = await supabase
+          .from('inventory_entries')
+          .select('updated_at, quantity_boxes')
+          .eq('id', lot.id)
+          .maybeSingle()
         if (data?.updated_at) updatedAt = data.updated_at
+        if (typeof data?.quantity_boxes === 'number') current = { quantity_boxes: data.quantity_boxes }
       } catch {
         // keep the fallback
       }
       close()
-      await onSaved(lot.id, { ...patch, updated_at: updatedAt })
+      await onSaved(lot.id, { ...patch, ...current, updated_at: updatedAt })
     }
 
     if (barcode) {
@@ -155,9 +198,23 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
 
     const { hasConflict, changedByName } = await checkConflict('inventory_entries', lot.id, draft.snapshot)
     if (hasConflict) {
+      // Overwriting a quantity is a choice made against the number shown here.
+      let expected = openedQuantity
+      let stockNow = ''
+      if (quantityChanged) {
+        const { data } = await supabase
+          .from('inventory_entries')
+          .select('quantity_boxes')
+          .eq('id', lot.id)
+          .maybeSingle()
+        if (typeof data?.quantity_boxes === 'number') {
+          expected = data.quantity_boxes
+          stockNow = `\nTồn hiện tại: ${expected} ${unit}, ghi đè sẽ đặt thành ${quantity}.`
+        }
+      }
       Alert.alert(
         'Có xung đột',
-        `Lô này vừa được ${changedByName ?? 'người khác'} cập nhật.\nBạn có muốn ghi đè không?`,
+        `Lô này vừa được ${changedByName ?? 'người khác'} cập nhật.${stockNow}\nBạn có muốn ghi đè không?`,
         [
           {
             text: 'Xem lại',
@@ -167,13 +224,13 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
               onReview()
             },
           },
-          { text: 'Ghi đè', style: 'destructive', onPress: () => void write() },
+          { text: 'Ghi đè', style: 'destructive', onPress: () => void write(expected) },
         ],
       )
       return
     }
 
-    await write()
+    await write(openedQuantity)
   }
 
   return { draft, open, close, set, save }

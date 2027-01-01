@@ -36,6 +36,25 @@ comes back earlier if its status, date, zone or discount changes. A change of
 quantity alone does not bring it back. «Hiện lại» shows all hidden lots. Nothing
 is written to the database.
 
+## Write-offs and the loss report
+
+«Huỷ hàng» (on the Today expiry list and on a lot in the product page) records
+that part of a lot was thrown away: a quantity and a reason (expired, damaged,
+lost, other). Guests do not get the button. «Báo cáo thất thoát», opened from
+the overview, sums one month by reason and by product; boxes and single items
+are never added together. A write-off cannot be edited or undone in the app.
+
+The database does the deduction (`write_off_lot`, which also writes
+`stock_write_offs`). Each form sends its own id, so sending again after a lost
+reply does not deduct twice, and the database refuses if the lot changed since
+the form opened. While the table is not installed the button is hidden, the
+report says so, and everything else works as before.
+
+Other quantity writes no longer overwrite a write-off: the lot editor writes the
+quantity only when it was changed and only over the value it was changed from;
+completing a picking list and adding to an existing lot apply their change to
+the quantity the lot holds at that moment.
+
 ## Discount suggestions
 
 The app only suggests. It never discounts, raises a percentage or moves a lot by

@@ -32,6 +32,7 @@ import ZoneLayoutEditorScreen from './screens/ZoneLayoutEditorScreen'
 import ZonePickerScreen from './screens/ZonePickerScreen'
 import AuditLogScreen from './screens/AuditLogScreen'
 import DashboardScreen from './screens/DashboardScreen'
+import LossReportScreen from './screens/LossReportScreen'
 import UserManagementScreen from './screens/UserManagementScreen'
 import InternalNotesScreen from './screens/InternalNotesScreen'
 import StockCheckScreen from './screens/StockCheckScreen'
@@ -111,6 +112,7 @@ function SettingsStackNavigator() {
       <SettingsStack.Screen name="ExpiryAlert" component={ExpiryAlertScreen} />
       <SettingsStack.Screen name="ProductDetail" component={ProductDetailScreen} />
       <SettingsStack.Screen name="Dashboard" component={DashboardScreen} />
+      <SettingsStack.Screen name="LossReport" component={LossReportScreen} />
       <SettingsStack.Screen name="TodayFromDashboard" component={TodayScreen} />
       <SettingsStack.Screen name="ZonePicker" component={ZonePickerScreen} />
       <SettingsStack.Screen name="UserManagement" component={UserManagementScreen} />

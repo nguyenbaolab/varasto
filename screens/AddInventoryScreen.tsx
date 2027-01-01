@@ -62,7 +62,6 @@ export default function AddInventoryScreen() {
     productCategoriesL1,
     productCategoriesL2,
     addInventoryEntry,
-    updateInventoryEntry,
     searchByBarcode,
     lookupProductByBarcode,
     checkBarcodeConflict,
@@ -296,13 +295,16 @@ export default function AddInventoryScreen() {
           {
             text: 'Cộng thêm',
             onPress: async () => {
-              const newQuantity = duplicatedLot.quantity_boxes + quantity
-              // Đi qua store để state local cập nhật ngay
-              await updateInventoryEntry(duplicatedLot.id, {
-                quantity_boxes: newQuantity,
-                notes: batchNote.trim() || undefined,
-              })
+              // Đi qua store để state local cập nhật ngay; cộng vào tồn hiện tại,
+              // không ghi đè lần huỷ/lấy hàng xảy ra khi hộp này đang mở.
+              const added = await useWarehouseStore
+                .getState()
+                .addToLot(duplicatedLot.id, quantity, { notes: batchNote.trim() || undefined })
               setIsSaving(false)
+              if (added.status !== 'saved') {
+                Alert.alert('Chưa lưu', 'Không cộng được vào lô. Kiểm tra lại rồi thử lại.')
+                return
+              }
               navigation.goBack()
             },
           },

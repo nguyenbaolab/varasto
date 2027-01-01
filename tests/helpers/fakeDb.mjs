@@ -31,6 +31,8 @@ export function fakeDb(tables, { maxRows = 1000, failRequest, onRequest } = {}) 
       eq: (column, value) => filter((row) => row[column] === value),
       in: (column, values) => filter((row) => values.includes(row[column])),
       gt: (column, value) => filter((row) => row[column] > value),
+      gte: (column, value) => filter((row) => row[column] >= value),
+      lt: (column, value) => filter((row) => row[column] < value),
       not: (column) => filter((row) => row[column] != null),
       is: (column, value) => filter((row) => (row[column] ?? null) === value),
       ilike: (column, pattern) => {
@@ -61,7 +63,9 @@ export function fakeDb(tables, { maxRows = 1000, failRequest, onRequest } = {}) 
       const request = { table, number: requests.length + 1, columns: state.columns }
       requests.push(request)
       onRequest?.(request, tables)
-      if (failRequest?.(request)) return { data: null, error: { message: 'boom' }, count: null }
+      const failed = failRequest?.(request)
+      // `failRequest` may return the error itself, e.g. one with a Postgres code.
+      if (failed) return { data: null, error: typeof failed === 'object' ? failed : { message: 'boom' }, count: null }
       let rows = (tables[table] ?? []).filter((row) => state.filters.every((keep) => keep(row)))
       if (state.insert) {
         const added = [state.insert].flat().map((row, i) => ({ id: `new-${writes.length}-${i}`, ...row }))

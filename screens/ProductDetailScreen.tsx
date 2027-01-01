@@ -42,6 +42,8 @@ import {
 } from '../types'
 import { checkConflict } from '../utils/conflictUtils'
 import { LotEditFields, useLotEditor } from '../components/LotEditor'
+import WriteOffSheet, { type WriteOffTarget } from '../components/WriteOffSheet'
+import { useWriteOffAvailable } from '../lib/useWriteOffAvailable'
 import { pickImage, uploadProductImage } from '../utils/imageUtils'
 import { getErrorMessage } from '../utils/errorMessages'
 import {
@@ -65,6 +67,8 @@ export default function ProductDetailScreen() {
   const { expiryWarningEnabled, lowStockWarningEnabled } = useWarningStore()
   const today = useTodayKey()
   const canWrite = useCanWrite()
+  const canWriteOff = useWriteOffAvailable()
+  const [writeOffTarget, setWriteOffTarget] = useState<WriteOffTarget | null>(null)
   const isReadOnly = useIsReadOnly()
   const {
     zones,
@@ -1358,6 +1362,26 @@ export default function ProductDetailScreen() {
                   </View>
                 </View>
 
+                {canWrite && canWriteOff && lot.quantity_boxes > 0 ? (
+                  <TouchableOpacity
+                    style={[styles.writeOffBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
+                    onPress={() => {
+                      editor.close()
+                      setWriteOffTarget({
+                        lotId: lot.id,
+                        productName: product?.name ?? '',
+                        detail: `${lotPlaceTitle} · Hạn ${formatExpiryDate(lot.expiry_date)}`,
+                        unit: lotUnit,
+                        zoneId: lot.zone_id,
+                        quantity: lot.quantity_boxes,
+                        reason: lotExpiryStatus === 'expired' ? 'expired' : null,
+                      })
+                    }}
+                  >
+                    <Text style={[styles.writeOffText, { color: colors.statusCritical }]}>Huỷ hàng</Text>
+                  </TouchableOpacity>
+                ) : null}
+
                 {canWrite && (
                   <LotEditFields
                     editor={editor}
@@ -1448,6 +1472,15 @@ export default function ProductDetailScreen() {
         ) : null}
       </ScrollView>
       </KeyboardAvoidingView>
+
+      <WriteOffSheet
+        target={writeOffTarget}
+        onClose={() => setWriteOffTarget(null)}
+        onChanged={() => {
+          void loadData()
+          void fetchAuditLogsForProduct(productId, 10).then(setAuditEntries)
+        }}
+      />
 
       <ImageViewerModal
         uri={viewingImage && product?.image_url ? product.image_url : null}
@@ -1734,6 +1767,8 @@ const styles = StyleSheet.create({
   actionBtn: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   deleteBtn: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   deleteBtnText: { fontSize: 11 },
+  writeOffBtn: { alignSelf: 'flex-end', borderWidth: 1, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 7, marginTop: 6 },
+  writeOffText: { fontSize: 13, fontWeight: '700' },
   cancelBtn: { flex: 1, borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
   saveBtn: { flex: 1, borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
   selectBtn: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },

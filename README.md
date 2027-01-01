@@ -15,6 +15,7 @@ Stock sits in a back warehouse while staff work on the shop floor. Checking rema
 - **Search and barcode scan.** Name search ignores diacritics. Camera scan looks up lots; unknown codes can be added by hand.
 - **Alerts.** A Today screen for approaching or past expiry, discounted lots and low stock, with per-product warning thresholds and discount suggestions that only apply when confirmed ([docs/MENU.md](docs/MENU.md)). An admin can enable local scheduled expiry notifications.
 - **Daily operations.** Product catalog, two-level categories, picking lists that deduct stock when completed, order lists, discounted lots, internal notes, and a dashboard of stock and expiry counts.
+- **Write-offs.** Record discarded stock with a reason and see a monthly loss report. Needs the `stock_write_offs` table and the `write_off_lot` function in the database; without them the feature stays off ([docs/MENU.md](docs/MENU.md)).
 - **Access control.** Email and password sign-in, optional fingerprint or Face ID, logout after 20 minutes of inactivity, and roles (`super_admin`, `admin`, `staff`, `guest`). Database access is limited by Row Level Security.
 
 ## Tech stack

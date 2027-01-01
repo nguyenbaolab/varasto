@@ -3,7 +3,7 @@
  * expiry reminders say. One hook here covers every screen that saves.
  */
 
-const EXPIRY_TABLES = /\/rest\/v1\/(inventory_entries|products|zones|locations)(\?|$)/
+const EXPIRY_TABLES = /\/rest\/v1\/(inventory_entries|products|zones|locations|rpc\/write_off_lot)(\?|$)/
 
 export function isExpiryDataWrite(url: string, method: string): boolean {
   const verb = method.toUpperCase()

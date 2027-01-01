@@ -23,7 +23,9 @@ import ExpiryList, {
   type TodaySection,
 } from '../components/today/ExpiryList'
 import LowStockList, { type LowStockFilterState } from '../components/today/LowStockList'
+import WriteOffSheet, { type WriteOffTarget } from '../components/WriteOffSheet'
 import { useTodayKey } from '../lib/useTodayKey'
+import { useWriteOffAvailable } from '../lib/useWriteOffAvailable'
 import { useCanWrite } from '../stores/authStore'
 import { useDiscountSettingsStore } from '../stores/discountSettingsStore'
 import { useSnoozeStore } from '../stores/snoozeStore'
@@ -86,6 +88,7 @@ export default function TodayScreen() {
   const params = (route.params as TodayRouteParams | undefined) ?? {}
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
+  const canWriteOff = useWriteOffAvailable()
   const today = useTodayKey()
   const { expiryWarningEnabled, lowStockWarningEnabled } = useWarningStore()
   const levels = useDiscountSettingsStore((s) => s.levels)
@@ -119,6 +122,7 @@ export default function TodayScreen() {
   const [dateFromDraft, setDateFromDraft] = useState(() => isoExpiryToDisplay(todayISO()))
   const [dateToDraft, setDateToDraft] = useState(() => isoExpiryToDisplay(addDaysISO(todayISO(), 30)))
   const [discountTarget, setDiscountTarget] = useState<DiscountTarget | null>(null)
+  const [writeOffTarget, setWriteOffTarget] = useState<WriteOffTarget | null>(null)
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null)
   const [listChoice, setListChoice] = useState<{ card: LowStockCard; lists: OrderList[] } | null>(null)
   /** Products being added to the purchase list; their button stays locked meanwhile. */
@@ -341,6 +345,17 @@ export default function TodayScreen() {
   function handleLotAction(action: TodayActionId, lot: TodayLot) {
     if (action === 'ok') {
       void snooze(lot.entryId, lot.signature, today)
+    } else if (action === 'writeOff') {
+      const unit = qtyUnitForLocationType(lot.locationType)
+      setWriteOffTarget({
+        lotId: lot.entryId,
+        productName: lot.productName,
+        detail: `${lot.locationName} · ${lot.zoneName} · Tầng ${lot.tier} · Hạn ${isoExpiryToDisplay(lot.expiryDate)}`,
+        unit,
+        zoneId: lot.entry.zone_id,
+        quantity: lot.entry.quantity_boxes,
+        reason: lot.status === 'expired' ? 'expired' : null,
+      })
     } else if (action === 'discount') {
       openDiscount(lot.entry, lot.productName, lot.suggestion)
     } else {
@@ -524,6 +539,7 @@ export default function TodayScreen() {
               'Không có sản phẩm sắp hết hạn / hết hạn.',
             )}
             canWrite={canWrite}
+            canWriteOff={canWriteOff}
             onToggleSection={(key) => setCollapsed((c) => ({ ...c, [key]: !c[key] }))}
             onOpenProduct={openProduct}
             onZoom={setZoomImageUrl}
@@ -603,6 +619,15 @@ export default function TodayScreen() {
       </Modal>
 
       <DiscountSheet target={discountTarget} onClose={() => setDiscountTarget(null)} />
+      <WriteOffSheet
+        target={writeOffTarget}
+        onClose={() => setWriteOffTarget(null)}
+        onChanged={() => {
+          const store = useWarehouseStore.getState()
+          void store.fetchExpiryEntries()
+          void store.fetchLowStockEntries()
+        }}
+      />
       <ImageViewerModal uri={zoomImageUrl} onClose={() => setZoomImageUrl(null)} />
     </SafeAreaView>
   )

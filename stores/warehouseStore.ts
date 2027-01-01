@@ -4,6 +4,8 @@ import { deleteProductImage, deleteNoteImage, deleteReplacedImage } from '../uti
 import { getErrorMessage } from '../utils/errorMessages'
 import { normalizeText } from '../utils/textUtils'
 import { fetchAllRows } from '../utils/fetchAllRows'
+import { classifyWriteOffError, monthRange, type StockWriteOff, type WriteOffReason } from '../utils/writeOff'
+import { useWriteOffStore } from './writeOffStore'
 import {
   Location,
   Zone,
@@ -159,6 +161,65 @@ export type MoveLotResult = { status: 'saved' | 'conflict' | 'empty' | 'gone' | 
 
 export type AddToOrderResult = 'added' | 'exists' | 'error'
 
+export type WriteOffInput = {
+  /** Made when the form opens and kept for retries. */
+  requestId: string
+  lotId: string
+  quantity: number
+  reason: WriteOffReason
+  /** The lot as the user sees it; the database refuses if it has changed. */
+  shown: { zone_id: string; quantity_boxes: number }
+}
+
+export type WriteOffResult =
+  | { status: 'saved' }
+  | { status: 'conflict' | 'not_enough'; quantity: number }
+  | { status: 'moved' | 'gone' | 'forbidden' | 'missing' | 'unknown' | 'error' }
+
+/** `quantity` is what the lot holds now (`short`) or after the change (`saved`). */
+export type AdjustLotResult =
+  | { status: 'saved' | 'short'; quantity: number }
+  | { status: 'gone' | 'error' }
+
+const ADJUST_ATTEMPTS = 4
+
+/**
+ * Adds `delta` to a lot without overwriting anyone else's change: the write only
+ * applies if the quantity is still the one it was computed from, else the lot is
+ * read again. `known` saves the first read.
+ */
+async function adjustLotQuantity(
+  lotId: string,
+  delta: number,
+  { known, extra }: { known?: number; extra?: Partial<InventoryEntry> } = {},
+): Promise<AdjustLotResult> {
+  let current = known
+  for (let attempt = 0; attempt < ADJUST_ATTEMPTS; attempt += 1) {
+    if (current === undefined) {
+      const { data, error } = await supabase
+        .from('inventory_entries')
+        .select('id, quantity_boxes')
+        .eq('id', lotId)
+        .maybeSingle()
+      if (error) return { status: 'error' }
+      if (!data) return { status: 'gone' }
+      current = (data as { quantity_boxes: number }).quantity_boxes
+    }
+    const next = current + delta
+    if (next < 0) return { status: 'short', quantity: current }
+    const { data, error } = await supabase
+      .from('inventory_entries')
+      .update({ ...extra, quantity_boxes: next })
+      .eq('id', lotId)
+      .eq('quantity_boxes', current)
+      .select('id')
+    if (error) return { status: 'error' }
+    if (data?.length) return { status: 'saved', quantity: next }
+    current = undefined
+  }
+  return { status: 'error' }
+}
+
 type WarehouseStore = {
   locations: Location[]
   /** Every location and zone, whatever the current mode; loaded by `fetchPlaces`. */
@@ -301,6 +362,16 @@ type WarehouseStore = {
   deleteProduct: (productId: string) => Promise<void>
   addInventoryEntry: (data: Partial<InventoryEntry>) => Promise<void>
   updateInventoryEntry: (id: string, data: Partial<InventoryEntry>) => Promise<void>
+  /** Saves `data` only if the lot still holds `expectedQuantity`. */
+  updateLotIfQuantity: (
+    id: string,
+    data: Partial<InventoryEntry>,
+    expectedQuantity: number,
+  ) => Promise<{ status: 'saved' | 'conflict' | 'gone' | 'error' }>
+  addToLot: (id: string, delta: number, extra?: Partial<InventoryEntry>) => Promise<AdjustLotResult>
+  writeOffLot: (input: WriteOffInput) => Promise<WriteOffResult>
+  /** Every write-off of one month; `month` is 0–11. */
+  fetchWriteOffs: (year: number, month: number) => Promise<{ data: StockWriteOff[] | null; error: string | null }>
   /** C4 — Reset checklist Kiểm hàng: is_checked=false cho mọi lô is_special */
   resetMarketChecklist: () => Promise<void>
   deleteInventoryEntry: (id: string) => Promise<void>
@@ -727,6 +798,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     productsInFlight = null
     productsLoadedAt = 0
     sharedLoads.clear()
+    useWriteOffStore.getState().reset()
   },
 
   // KI-040 hybrid: search/archived/image filter in the DB (all pages); zone/stock/special filters run locally in ProductsScreen
@@ -1591,6 +1663,117 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     }))
   },
 
+  updateLotIfQuantity: async (id, data, expectedQuantity) => {
+    const written = await supabase
+      .from('inventory_entries')
+      .update(data)
+      .eq('id', id)
+      .eq('quantity_boxes', expectedQuantity)
+      .select('id')
+    if (written.error) return { status: 'error' }
+    if (!written.data?.length) {
+      const { data: fresh, error } = await supabase
+        .from('inventory_entries')
+        .select('id, quantity_boxes, updated_at')
+        .eq('id', id)
+        .maybeSingle()
+      if (error) return { status: 'error' }
+      if (!fresh) {
+        set((s) => withoutLot(s, id))
+        return { status: 'gone' }
+      }
+      set((s) => patchLot(s, id, fresh as Partial<InventoryEntry>))
+      return { status: 'conflict' }
+    }
+    set((s) => ({
+      ...patchLot(s, id, data),
+      expiryEntries: patchExpiryEntries(s, id, data),
+    }))
+    return { status: 'saved' }
+  },
+
+  addToLot: async (id, delta, extra) => {
+    const result = await adjustLotQuantity(id, delta, { extra })
+    if (result.status === 'saved') {
+      const data = { ...extra, quantity_boxes: result.quantity }
+      set((s) => ({
+        ...patchLot(s, id, data),
+        expiryEntries: patchExpiryEntries(s, id, data),
+      }))
+    }
+    return result
+  },
+
+  writeOffLot: async ({ requestId, lotId, quantity, reason, shown }) => {
+    let reply: { status?: string; quantity?: number | null }
+    try {
+      const { data, error } = await supabase.rpc('write_off_lot', {
+        p_request_id: requestId,
+        p_lot_id: lotId,
+        p_quantity: quantity,
+        p_reason: reason,
+        p_expected_quantity: shown.quantity_boxes,
+        p_expected_zone_id: shown.zone_id,
+      })
+      if (error) {
+        const status = classifyWriteOffError(error)
+        if (status === 'missing') useWriteOffStore.getState().markMissing()
+        if (__DEV__) console.error('[warehouseStore] writeOffLot:', error)
+        return { status }
+      }
+      reply = data ?? {}
+    } catch (error) {
+      if (__DEV__) console.error('[warehouseStore] writeOffLot:', error)
+      return { status: 'unknown' }
+    }
+
+    // Re-read the lot: the screens need its new quantity and timestamp.
+    type FreshLot = { zone_id: string; quantity_boxes: number; updated_at: string }
+    let fresh = null as FreshLot | null
+    try {
+      const { data } = await supabase
+        .from('inventory_entries')
+        .select('id, zone_id, quantity_boxes, updated_at')
+        .eq('id', lotId)
+        .maybeSingle()
+      fresh = data as FreshLot | null
+    } catch {
+      // The reply's quantity is used instead.
+    }
+    const left = fresh?.quantity_boxes ?? reply.quantity
+
+    if (reply.status === 'gone') {
+      set((s) => ({
+        ...withoutLot(s, lotId),
+        lowStockEntries: s.lowStockEntries.filter((entry) => entry.id !== lotId),
+      }))
+      return { status: 'gone' }
+    }
+    if (typeof left === 'number') {
+      const data = fresh ?? { quantity_boxes: left }
+      set((s) => ({
+        ...patchLot(s, lotId, data),
+        lowStockEntries: s.lowStockEntries.map((entry) => (entry.id === lotId ? { ...entry, ...data } : entry)),
+      }))
+    }
+
+    if (reply.status === 'saved' || reply.status === 'duplicate') return { status: 'saved' }
+    if (reply.status === 'conflict' && fresh && fresh.zone_id !== shown.zone_id) return { status: 'moved' }
+    if ((reply.status === 'conflict' || reply.status === 'not_enough') && typeof left === 'number') {
+      return { status: reply.status, quantity: left }
+    }
+    return { status: 'error' }
+  },
+
+  fetchWriteOffs: async (year, month) => {
+    const { from, to } = monthRange(year, month)
+    const { data, error } = await fetchAllRows<StockWriteOff>((countOption) =>
+      supabase.from('stock_write_offs').select('*', countOption).gte('created_at', from).lt('created_at', to),
+    )
+    if (!data) return { data: null, error: settleLoad('writeOffs', error).error }
+    return { data, error: null }
+  },
+
   resetMarketChecklist: async () => {
     await supabase
       .from('inventory_entries')
@@ -2181,7 +2364,9 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     // Phase 1 — tính newQty tuần tự trên map local (cùng lô nhiều item → gộp qty)
     type UpdatePlan = {
       entryId: string
-      newQty: number
+      /** Stock as just read, and what picking takes from it. */
+      readQty: number
+      take: number
       itemLabels: string[]
     }
     const updatePlans = new Map<string, UpdatePlan>()
@@ -2210,36 +2395,37 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
       const existing = updatePlans.get(item.inventory_entry_id)
       if (existing) {
-        existing.newQty = newQty
+        existing.take += item.quantity_boxes
         existing.itemLabels.push(label)
       } else {
         updatePlans.set(item.inventory_entry_id, {
           entryId: item.inventory_entry_id,
-          newQty,
+          readQty: currentQty,
+          take: item.quantity_boxes,
           itemLabels: [label],
         })
       }
     }
 
-    // Phase 2 — update DB song song (1 request / inventory_entry_id duy nhất)
+    // Phase 2 — update DB song song. The stock may have changed since the read
+    // (a write-off, another device), so the quantity is never written blindly.
     const results = await Promise.all(
       [...updatePlans.values()].map(async (plan) => {
         try {
-          const { error } = await supabase
-            .from('inventory_entries')
-            .update({ quantity_boxes: plan.newQty })
-            .eq('id', plan.entryId)
-          return { plan, error: error ?? null }
-        } catch (e) {
-          return { plan, error: e }
+          const result = await adjustLotQuantity(plan.entryId, -plan.take, { known: plan.readQty })
+          return { plan, result }
+        } catch (error) {
+          if (__DEV__) console.error('[warehouseStore] completePicking (update):', error)
+          return { plan, result: { status: 'error' } as AdjustLotResult }
         }
       }),
     )
 
     // Expiry counts drop emptied lots right away, without waiting for a reload.
-    const newQtyById = new Map(
-      results.filter((r) => !r.error).map((r) => [r.plan.entryId, r.plan.newQty]),
-    )
+    const newQtyById = new Map<string, number>()
+    for (const { plan, result } of results) {
+      if (result.status === 'saved') newQtyById.set(plan.entryId, result.quantity)
+    }
     set((s) => ({
       expiryEntries: s.expiryEntries.map((entry) => {
         const quantity_boxes = newQtyById.get(entry.id)
@@ -2248,15 +2434,18 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     }))
 
     let deducted = 0
-    for (const { plan, error } of results) {
-      if (error) {
-        if (__DEV__) console.error('[warehouseStore] completePicking (update):', error)
-        for (const label of plan.itemLabels) {
-          failed.push(`${label}: lỗi cập nhật tồn`)
-        }
+    for (const { plan, result } of results) {
+      if (result.status === 'saved') {
+        deducted += plan.itemLabels.length
         continue
       }
-      deducted += plan.itemLabels.length
+      const why =
+        result.status === 'short'
+          ? `tồn không đủ (còn ${result.quantity}, cần ${plan.take})`
+          : result.status === 'gone'
+            ? 'lô đã bị xóa'
+            : 'lỗi cập nhật tồn'
+      for (const label of plan.itemLabels) failed.push(`${label}: ${why}`)
     }
 
     if (deducted > 0) {

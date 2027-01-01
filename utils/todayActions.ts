@@ -2,7 +2,7 @@
 
 import type { DiscountSuggestion } from './discountSuggestion'
 
-export type TodayActionId = 'move' | 'discount' | 'ok'
+export type TodayActionId = 'move' | 'discount' | 'ok' | 'writeOff'
 
 export type TodayAction = { id: TodayActionId; label: string; primary: boolean }
 
@@ -10,10 +10,13 @@ export function todayLotActions({
   canWrite,
   suggestion,
   reduced,
+  writeOff = false,
 }: {
   canWrite: boolean
   suggestion: DiscountSuggestion | null
   reduced: boolean
+  /** The database can record write-offs. */
+  writeOff?: boolean
 }): { note: string | null; actions: TodayAction[] } {
   const note =
     suggestion?.kind === 'remove'
@@ -37,5 +40,6 @@ export function todayLotActions({
   }
 
   actions.push({ id: 'ok', label: 'Vẫn ổn', primary: false })
+  if (writeOff) actions.push({ id: 'writeOff', label: 'Huỷ hàng', primary: suggestion?.kind === 'remove' })
   return { note, actions }
 }

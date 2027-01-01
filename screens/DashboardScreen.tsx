@@ -435,6 +435,14 @@ export default function DashboardScreen() {
             subColor={colors.sub}
           />
         </View>
+        <TouchableOpacity
+          style={[styles.reportBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
+          onPress={() => navigation.navigate('LossReport', { filterLocationId })}
+          activeOpacity={0.75}
+        >
+          <Text style={[styles.filterBtnText, { color: colors.text }]}>🗑️ Báo cáo thất thoát</Text>
+          <Text style={{ color: colors.sub }}>›</Text>
+        </TouchableOpacity>
       </ScrollView>
 
       <FilterModal
@@ -507,6 +515,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 16,
     marginBottom: 8,
+  },
+  reportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   chartModeRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   chartModeBtn: {

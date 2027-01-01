@@ -57,6 +57,7 @@ type TableName =
   | 'internal_notes'
   | 'audit_logs'
   | 'user_profiles'
+  | 'stock_write_offs'
 
 type Backup = Record<TableName, unknown[]>
 
@@ -74,7 +75,11 @@ const tables: TableName[] = [
   'internal_notes',
   'audit_logs',
   'user_profiles',
+  'stock_write_offs',
 ]
+
+// Bảng cài sau: database chưa có thì bỏ qua thay vì làm hỏng cả bản sao lưu.
+const optionalTables: TableName[] = ['stock_write_offs']
 
 async function fetchAllRows(table: TableName): Promise<unknown[]> {
   const rows: unknown[] = []
@@ -88,6 +93,7 @@ async function fetchAllRows(table: TableName): Promise<unknown[]> {
       .range(from, from + PAGE_SIZE - 1)
 
     if (error) {
+      if (optionalTables.includes(table) && ['PGRST205', '42P01'].includes(error.code)) return []
       throw new Error(`Lỗi khi backup bảng ${table} (offset ${from}): ${error.message}`)
     }
 

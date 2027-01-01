@@ -50,6 +50,8 @@ type Props = {
   onShowHidden: () => void
   emptyText: string
   canWrite: boolean
+  /** The database can record write-offs. */
+  canWriteOff: boolean
   onToggleSection: (key: string) => void
   onOpenProduct: (productId: string) => void
   onZoom: (url: string) => void
@@ -65,12 +67,14 @@ const CHECKBOXES: { key: keyof ExpiryFilterState; label: string }[] = [
 const LotRow = memo(function LotRow({
   lot,
   canWrite,
+  canWriteOff,
   onOpenProduct,
   onZoom,
   onAction,
 }: {
   lot: TodayLot
   canWrite: boolean
+  canWriteOff: boolean
   onOpenProduct: Props['onOpenProduct']
   onZoom: Props['onZoom']
   onAction: Props['onAction']
@@ -79,7 +83,12 @@ const LotRow = memo(function LotRow({
   const surface = getExpiryLotSurfaceColors(lot.status, colors, true)
   const reduced = lot.entry.is_price_reduced === true
   const percent = currentDiscountPercent(lot.entry)
-  const { note, actions } = todayLotActions({ canWrite, suggestion: lot.suggestion, reduced })
+  const { note, actions } = todayLotActions({
+    canWrite,
+    suggestion: lot.suggestion,
+    reduced,
+    writeOff: canWriteOff,
+  })
   const statusColor = {
     expired: colors.statusExpired,
     today: colors.statusToday,
@@ -233,6 +242,7 @@ export default function ExpiryList(props: Props) {
         <LotRow
           lot={item}
           canWrite={props.canWrite}
+          canWriteOff={props.canWriteOff}
           onOpenProduct={props.onOpenProduct}
           onZoom={props.onZoom}
           onAction={props.onAction}
