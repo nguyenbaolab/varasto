@@ -1526,6 +1526,13 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       )
     }
 
+    // The delete also removes the product's notes, so their ids are read first.
+    // A failed read only leaves their pictures behind.
+    const { data: notes } = await supabase
+      .from('internal_notes')
+      .select('id')
+      .eq('product_id', productId)
+
     const { data: deleted, error } = await supabase
       .from('products')
       .delete()
@@ -1544,8 +1551,17 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     } catch {
       /* the product is already deleted */
     }
+    for (const note of (notes ?? []) as { id: string }[]) {
+      try {
+        // A note moved to another product in the meantime still exists and keeps its picture.
+        if (await isRowGone('internal_notes', note.id)) await deleteNoteImage(note.id)
+      } catch {
+        /* a leftover file is harmless */
+      }
+    }
 
     set((s) => ({
+      internalNotes: s.internalNotes.filter((n) => n.product_id !== productId),
       products: s.products.filter((p) => p.id !== productId),
       inventoryEntries: s.inventoryEntries.filter((e) => e.product_id !== productId),
     }))

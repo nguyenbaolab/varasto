@@ -133,6 +133,36 @@ test('an empty answer without a session does not count as deleted', async () => 
   assert.deepEqual(listed(), ['p1'])
 })
 
+test('the pictures of notes deleted with the product are removed, other notes keep theirs', async () => {
+  bucket = fakeBucket({
+    'p1.jpg': 'photo',
+    'notes/n1-5.jpg': 'note',
+    'thumbs/notes/n1-5_5.jpg': 'small',
+    'notes/n2-6.jpg': 'moved',
+    'notes/n3-7.jpg': 'other',
+  })
+  tables.internal_notes = [
+    { id: 'n1', product_id: 'p1' },
+    { id: 'n2', product_id: 'p1' },
+    { id: 'n3', product_id: 'p2' },
+  ]
+  useWarehouseStore.setState({ internalNotes: [...tables.internal_notes] })
+  const db = useDb()
+  globalThis.__supabase.from = (table) => {
+    const builder = db.from(table)
+    const remove = builder.delete
+    builder.delete = () => {
+      // n2 was moved to another product meanwhile; the server cascades to the rest.
+      tables.internal_notes[1].product_id = 'p2'
+      tables.internal_notes = tables.internal_notes.filter((note) => note.product_id !== 'p1')
+      return remove()
+    }
+    return builder
+  }
+  await remove()
+  assert.deepEqual(bucket.names(), ['notes/n2-6.jpg', 'notes/n3-7.jpg'])
+})
+
 test('an image that cannot be removed does not fail the delete', async () => {
   bucket = fakeBucket({ 'p1.jpg': 'photo' }, { failRemove: true })
   useDb()
