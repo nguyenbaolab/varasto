@@ -5,7 +5,11 @@
   "title": "Varasto architecture",
   "locale": "en",
   "output": "docs/architecture/architecture.html",
-  "quality_profile": "showcase"
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/nguyenbaolab/varasto.git",
+   "revision": "802750b76bf126550eff4268db4f136ed0e9f6e3"
+  }
  },
  "components": [
   {
@@ -20,6 +24,20 @@
    "size": [
     240,
     64
+   ],
+   "sources": [
+    {
+     "path": "screens/LoginScreen.tsx",
+     "line": 98,
+     "end_line": 121,
+     "label": "sign-in"
+    },
+    {
+     "path": "lib/biometricAuth.ts",
+     "line": 39,
+     "end_line": 41,
+     "label": "SecureStore"
+    }
    ]
   },
   {
@@ -34,6 +52,20 @@
    "size": [
     240,
     64
+   ],
+   "sources": [
+    {
+     "path": "App.tsx",
+     "line": 238,
+     "end_line": 253,
+     "label": "inactivity logout"
+    },
+    {
+     "path": "App.tsx",
+     "line": 364,
+     "end_line": 384,
+     "label": "profile check"
+    }
    ]
   },
   {
@@ -48,6 +80,19 @@
    "size": [
     240,
     64
+   ],
+   "sources": [
+    {
+     "path": "screens/AddInventoryScreen.tsx",
+     "line": 316,
+     "label": "add lot"
+    },
+    {
+     "path": "screens/BarcodeScannerScreen.tsx",
+     "line": 345,
+     "end_line": 348,
+     "label": "CameraView"
+    }
    ]
   },
   {
@@ -62,6 +107,13 @@
    "size": [
     240,
     64
+   ],
+   "sources": [
+    {
+     "path": "screens/PickingDetailScreen.tsx",
+     "line": 442,
+     "label": "completePicking"
+    }
    ]
   },
   {
@@ -76,6 +128,18 @@
    "size": [
     240,
     64
+   ],
+   "sources": [
+    {
+     "path": "screens/InternalNotesScreen.tsx",
+     "line": 394,
+     "label": "addInternalNote"
+    },
+    {
+     "path": "screens/CategoryManagementScreen.tsx",
+     "line": 130,
+     "label": "addCategoryL1"
+    }
    ]
   },
   {
@@ -90,6 +154,26 @@
    "size": [
     240,
     240
+   ],
+   "sources": [
+    {
+     "path": "screens/TodayScreen.tsx",
+     "line": 145,
+     "end_line": 151,
+     "label": "Today loads"
+    },
+    {
+     "path": "screens/MapScreen.tsx",
+     "line": 323,
+     "end_line": 345,
+     "label": "Map Realtime"
+    },
+    {
+     "path": "screens/AuditLogScreen.tsx",
+     "line": 252,
+     "end_line": 259,
+     "label": "audit log"
+    }
    ]
   },
   {
@@ -104,6 +188,14 @@
    "size": [
     240,
     64
+   ],
+   "sources": [
+    {
+     "path": "utils/imageUtils.ts",
+     "line": 129,
+     "end_line": 154,
+     "label": "upload"
+    }
    ]
   },
   {
@@ -118,6 +210,20 @@
    "size": [
     210,
     64
+   ],
+   "sources": [
+    {
+     "path": "stores/authStore.ts",
+     "line": 48,
+     "end_line": 53,
+     "label": "profile"
+    },
+    {
+     "path": "stores/authStore.ts",
+     "line": 103,
+     "end_line": 138,
+     "label": "user admin"
+    }
    ]
   },
   {
@@ -132,6 +238,23 @@
    "size": [
     210,
     540
+   ],
+   "sources": [
+    {
+     "path": "stores/warehouseStore.ts",
+     "line": 539,
+     "label": "store"
+    },
+    {
+     "path": "stores/warehouseStore.ts",
+     "line": 1752,
+     "label": "writeOffLot"
+    },
+    {
+     "path": "stores/warehouseStore.ts",
+     "line": 2377,
+     "label": "completePicking"
+    }
    ]
   },
   {
@@ -146,13 +269,27 @@
    "size": [
     210,
     64
+   ],
+   "sources": [
+    {
+     "path": "lib/notifications.ts",
+     "line": 88,
+     "end_line": 110,
+     "label": "schedule"
+    },
+    {
+     "path": "lib/notifications.ts",
+     "line": 117,
+     "end_line": 162,
+     "label": "data load"
+    }
    ]
   },
   {
    "id": "local",
    "type": "backend",
-   "label": "warningStore + themeStore",
-   "sublabel": "settings in AsyncStorage",
+   "label": "Settings stores",
+   "sublabel": "theme, warnings, snoozes, discounts",
    "pos": [
     375,
     1100
@@ -160,6 +297,26 @@
    "size": [
     210,
     64
+   ],
+   "sources": [
+    {
+     "path": "stores/themeStore.ts",
+     "line": 72,
+     "end_line": 81,
+     "label": "theme"
+    },
+    {
+     "path": "stores/warningStore.ts",
+     "line": 19,
+     "end_line": 40,
+     "label": "warnings"
+    },
+    {
+     "path": "stores/snoozeStore.ts",
+     "line": 19,
+     "end_line": 28,
+     "label": "snoozes"
+    }
    ]
   },
   {
@@ -174,6 +331,14 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "lib/supabase.ts",
+     "line": 31,
+     "end_line": 39,
+     "label": "session in RAM only"
+    }
    ]
   },
   {
@@ -188,6 +353,20 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 252,
+     "end_line": 260,
+     "label": "table"
+    },
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 680,
+     "end_line": 735,
+     "label": "trigger and RPCs"
+    }
    ]
   },
   {
@@ -202,6 +381,13 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 262,
+     "end_line": 287
+    }
    ]
   },
   {
@@ -216,6 +402,13 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 191,
+     "end_line": 239
+    }
    ]
   },
   {
@@ -230,6 +423,20 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 289,
+     "end_line": 305,
+     "label": "table"
+    },
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 659,
+     "end_line": 678,
+     "label": "triggers"
+    }
    ]
   },
   {
@@ -244,6 +451,26 @@
    "size": [
     220,
     300
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 103,
+     "end_line": 189,
+     "label": "tables"
+    },
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 241,
+     "end_line": 250,
+     "label": "app_settings"
+    },
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 337,
+     "end_line": 351,
+     "label": "RLS enabled"
+    }
    ]
   },
   {
@@ -258,6 +485,20 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 564,
+     "end_line": 585,
+     "label": "publication"
+    },
+    {
+     "path": "lib/presence.ts",
+     "line": 13,
+     "end_line": 38,
+     "label": "presence"
+    }
    ]
   },
   {
@@ -272,6 +513,14 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 825,
+     "end_line": 845,
+     "label": "bucket and policies"
+    }
    ]
   },
   {
@@ -286,6 +535,18 @@
    "size": [
     240,
     64
+   ],
+   "sources": [
+    {
+     "path": "components/WriteOffSheet.tsx",
+     "line": 90,
+     "label": "writeOffLot"
+    },
+    {
+     "path": "screens/LossReportScreen.tsx",
+     "line": 53,
+     "label": "fetchWriteOffs"
+    }
    ]
   },
   {
@@ -300,6 +561,20 @@
    "size": [
     220,
     64
+   ],
+   "sources": [
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 851,
+     "end_line": 880,
+     "label": "table, read only"
+    },
+    {
+     "path": "supabase/migrations/schema.sql",
+     "line": 889,
+     "end_line": 981,
+     "label": "write_off_lot"
+    }
    ]
   },
   {
