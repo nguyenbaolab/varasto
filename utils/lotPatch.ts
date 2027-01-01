@@ -20,9 +20,9 @@ export function buildLotPatch({
   return {
     quantity_boxes: quantity,
     expiry_date: expiryIso,
-    // null, not undefined: an undefined field is left out of the request, so the old note would stay.
+    // null, not undefined: an undefined field is left out of the request, so the old value would stay.
     notes: notes.trim() || null,
-    barcode: barcode.trim() || undefined,
+    barcode: barcode.trim() || null,
     ...(locationType === 'market' ? { is_special: isSpecial } : {}),
   }
 }

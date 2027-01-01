@@ -157,7 +157,7 @@ export type InventoryEntry = {
   zone_id: string
   tier: number
   quantity_boxes: number
-  barcode?: string
+  barcode?: string | null
   /** Tab Sắp hết hạn: đã giảm giá cho lô này hay chưa. */
   is_price_reduced?: boolean
   /** YYYY-MM-DD; null when the lot has no date. */

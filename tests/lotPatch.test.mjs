@@ -1,4 +1,4 @@
-// Emptying a lot note has to reach the server.
+// Emptying a lot note or barcode has to reach the server.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fakeDb } from './helpers/fakeDb.mjs'
@@ -26,6 +26,19 @@ test('an emptied note is sent to the server as null', async () => {
   assert.equal(sent.notes, null)
 })
 
-test('a written note is trimmed', () => {
-  assert.equal(buildLotPatch({ ...draft, notes: ' top shelf ' }).notes, 'top shelf')
+test('an emptied barcode is sent to the server as null', async () => {
+  const tables = { inventory_entries: [{ id: 'lot1', barcode: '6400000000000' }] }
+  const db = fakeDb(tables)
+  globalThis.__supabase = { from: db.from }
+
+  await useWarehouseStore.getState().updateInventoryEntry('lot1', buildLotPatch({ ...draft, barcode: ' ' }))
+
+  const sent = JSON.parse(JSON.stringify(db.writes[0].patch))
+  assert.equal(sent.barcode, null)
+})
+
+test('a written note and barcode are trimmed', () => {
+  const patch = buildLotPatch({ ...draft, notes: ' top shelf ', barcode: ' 123 ' })
+  assert.equal(patch.notes, 'top shelf')
+  assert.equal(patch.barcode, '123')
 })
