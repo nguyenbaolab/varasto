@@ -1,22 +1,52 @@
 # Varasto
 
-Internal mobile app for tracking stock in a retail warehouse and shop floor. Staff look up where a product is stored, how many units remain, and when lots expire, without walking the warehouse first.
+A mobile app for tracking stock in a small retail warehouse and shop floor: where a product is stored, how much is left, and when each lot expires.
 
-The app is built for a small internal team. Search by product name or barcode, then a 2D zone map highlights matching locations. Quantity is tracked per lot, with its own expiry date. Changes sync to other signed-in devices through Supabase Realtime.
+The app's interface is in Vietnamese, the language of the team it is built for.
 
 ## Problem
 
-Stock sits in a back warehouse while staff work on the shop floor. Checking remaining quantity, zone, and expiry used to mean walking downstairs and looking by hand. The app puts that lookup on a phone so staff can decide whether to fetch more stock before they leave the floor.
+Stock sits in a back warehouse while staff work on the shop floor. Checking the remaining quantity, location and expiry date used to mean walking to the warehouse and looking by hand. Expired goods were easy to miss, and nothing recorded what had been thrown away.
+
+Varasto puts that lookup on a phone, lists the lots that need attention today, and keeps a record of discarded stock.
+
+## Screenshots
+
+All screenshots use invented sample data and a local stand-in for the backend. They were taken from a temporary web build, so they can differ slightly from the app on a phone.
+
+| Today: expiry worklist | Warehouse map |
+| --- | --- |
+| <img src="docs/screenshots/today.png" alt="Today screen listing overdue and near-expiry lots" width="320"> | <img src="docs/screenshots/map.png" alt="Warehouse map with named zones and status dots" width="320"> |
+
+| Write-off | Monthly loss report |
+| --- | --- |
+| <img src="docs/screenshots/write-off.png" alt="Write-off form with quantity and reason" width="320"> | <img src="docs/screenshots/loss-report.png" alt="Loss report by reason and product" width="320"> |
 
 ## Main features
 
-- **Warehouse and market maps.** Each location is a grid of named zones with one or more shelf tiers. The default grid is 6×6 and can be changed per location. Warehouse mode counts boxes; market mode counts units.
-- **Lots and expiry.** A product can sit in several zones. Each lot has quantity, notes, and its own expiry date. Status colors combine stock level and expiry.
-- **Search and barcode scan.** Name search ignores diacritics. Camera scan looks up lots; unknown codes can be added by hand.
-- **Alerts.** A Today screen for approaching or past expiry, discounted lots and low stock, with per-product warning thresholds and discount suggestions that only apply when confirmed ([docs/MENU.md](docs/MENU.md)). An admin can enable local scheduled expiry notifications.
-- **Daily operations.** Product catalog, two-level categories, picking lists that deduct stock when completed, order lists, discounted lots, internal notes, and a dashboard of stock and expiry counts.
-- **Write-offs.** Record discarded stock with a reason and see a monthly loss report. Needs the `stock_write_offs` table and the `write_off_lot` function in the database; without them the feature stays off ([docs/MENU.md](docs/MENU.md)).
-- **Access control.** Email and password sign-in, optional fingerprint or Face ID, logout after 20 minutes of inactivity, and roles (`super_admin`, `admin`, `staff`, `guest`). Database access is limited by Row Level Security.
+- **Warehouse and shop-floor maps.** Each location is a grid (6×6 by default) of named zones with one or more shelf tiers. Warehouses count boxes; the shop floor counts items.
+- **Lots and expiry.** A product can sit in several zones. Each lot has its own quantity, expiry date and notes, and a status color.
+- **Today screen.** Expiring lots, discounted lots and low stock in one place. Discount suggestions change nothing until confirmed.
+- **Write-offs and loss report.** Record discarded stock with a reason (expired, damaged, lost, other) and see a monthly report. The database does the deduction, so resending after a lost reply does not deduct twice.
+- **Search and barcode scan.** Name search ignores diacritics; the camera looks up lots by barcode.
+- **Daily operations.** Product catalog, two-level categories, picking lists that deduct stock when completed, purchase lists, internal notes, a dashboard and optional local expiry reminders.
+- **Access control.** Email and password sign-in, optional fingerprint or Face ID, logout after 20 minutes of inactivity, roles (`super_admin`, `admin`, `staff`, `guest`) and Row Level Security in the database.
+
+> **Write-off setup:** the SQL that creates the `stock_write_offs` table and the `write_off_lot` function is not in this repository yet. Without them the write-off button is hidden, the report says the feature is not installed, and the rest of the app works.
+
+### Companion web viewer
+
+`varasto-viewer` is a separate web app (its repository is not public) that uses the same Supabase project and accounts. It shows lots with search, filters and barcode scan, and lets staff prepare draft picking lists. It cannot edit stock; completing a picking list stays in the mobile app.
+
+<img src="docs/screenshots/viewer.png" alt="varasto-viewer showing lots with expiry status" width="720">
+
+## Architecture
+
+The app talks to Supabase directly with the anon key; there is no custom server. Access rules are enforced by Row Level Security.
+
+![Architecture diagram: Expo app, Supabase and the web viewer](docs/architecture/architecture.png)
+
+The diagram source is [docs/architecture/architecture.json](docs/architecture/architecture.json).
 
 ## Tech stack
 
@@ -24,87 +54,58 @@ Stock sits in a back warehouse while staff work on the shop floor. Checking rema
 | --- | --- |
 | App | React Native with Expo SDK 54, TypeScript |
 | State | Zustand |
-| Backend | Supabase (PostgreSQL, Realtime, Auth, Storage) |
-| Navigation | React Navigation (bottom tabs and native stack) |
+| Backend | Supabase (PostgreSQL, Auth, Realtime, Storage) |
+| Navigation | React Navigation (bottom tabs and native stacks) |
 | Barcode | expo-camera |
+| Tests | Node.js built-in test runner |
 
-**Tài liệu** (cập nhật khi đổi code có ý nghĩa — xem `docs/project/WORKFLOW.md`):
+## Run it
 
-| File | Nội dung |
-|------|----------|
-| [docs/project/REQUIREMENTS.md](./docs/project/REQUIREMENTS.md) | PRD: F01–F25, quy tắc nghiệp vụ, màu §5, mô hình dữ liệu. |
-| [docs/project/CONTEXT.md](./docs/project/CONTEXT.md) | Ngữ cảnh kỹ thuật: cấu trúc repo, navigation, store, types, conventions. |
-| [docs/project/USER_GUIDE.md](./docs/project/USER_GUIDE.md) | Hướng dẫn UI / flow người dùng. |
-| [docs/project/WORKFLOW.md](./docs/project/WORKFLOW.md) | Quy trình DEV/TEST và cập nhật tài liệu. |
-| [docs/KNOWN_ISSUES.md](./docs/KNOWN_ISSUES.md) | Bug / sai lệch đã biết (KI-xxx). |
+You need Node.js 22.18 or newer, npm and a Supabase project.
 
----
+1. Install dependencies:
 
-## Yêu cầu
+   ```bash
+   npm ci
+   ```
 
-- Node.js (LTS)
-- `npm` hoặc tương đương
-- Project **Supabase** (URL + anon key)
+2. Set up the database: on a **new, empty** Supabase project, run [`supabase/migrations/schema.sql`](supabase/migrations/schema.sql) in the SQL Editor. The other files in that folder are the history of changes for existing databases.
 
----
+3. Copy `.env.example` to `.env` and fill in your project's values:
 
-## Cài đặt
+   ```env
+   EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
+   ```
 
-```bash
-npm install
-```
+4. Create a user in the Supabase dashboard (Authentication → Users). New users get the `staff` role. To make the first administrator, run this in the SQL Editor:
 
-Tạo **`.env`** tại root (không commit):
+   ```sql
+   update public.user_profiles set role = 'super_admin'
+   where id = (select id from auth.users where email = 'you@example.com');
+   ```
 
-```env
-EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
-```
+5. Start the development server and open the app on a phone with an Expo client that supports SDK 54:
 
----
+   ```bash
+   npx expo start
+   ```
 
-## Chạy app
+## Test it
 
 ```bash
-npx expo start
+npm test
+npm run typecheck
 ```
 
-Dùng **Expo Go** trên điện thoại (khuyến nghị cho camera / barcode).
+The tests run against in-memory stand-ins for Supabase and native modules, so they need no `.env`, database or phone.
 
----
+## Documentation
 
-## Cấu trúc project (tóm tắt)
-
-```
-assets/
-components/     # ZoneDetailSheet.tsx, …
-docs/           # REQUIREMENTS, CONTEXT, WORKFLOW, phases, …
-lib/            # supabase.ts
-screens/        # Today, Map, Products, ProductDetail, AddInventory, BarcodeScanner, Orders, Settings
-stores/         # warehouseStore.ts, themeStore.ts
-supabase/migrations/
-types/          # index.ts
-App.tsx
-```
-
-Chi tiết cây file: **`docs/project/CONTEXT.md` §2**.
-
----
-
-## Thực tế nhanh
-
-- **Nhiều location** có thể có trong DB; tab Kho có **hàng nút chọn kho**. Lưới **6×6**; barcode scanner **3 mode**; `searchByBarcode` trên store local.
-- **`AddInventoryScreen`**: chưa có field barcode lô (xem PLAN / KNOWN_ISSUES).
-- **`low_warning_boxes`** default **3** + UI **ProductDetail**; **`low_critical_boxes`**: kế hoạch hardcode **1**, bỏ UI (xem `docs/phases/phase-1/PLAN_1.md`).
-- **Màu status:** theo **REQUIREMENTS §5**; 0–1 thùng = đỏ (`critical` / KI-001 đã resolved).
-
----
-
-## Database
-
-Áp dụng migration trong `supabase/migrations/` lên project Supabase (SQL Editor hoặc CLI).
-
----
+- [Menu, Today screen, write-offs and discount suggestions](docs/MENU.md)
+- [Expiry rules](docs/EXPIRY.md)
+- [Creating thumbnails for old images](docs/THUMBNAIL_BACKFILL.md)
+- [Known issues](docs/KNOWN_ISSUES.md) and the [internal project notes](docs/project/) (mostly in Vietnamese)
 
 ## License
 
