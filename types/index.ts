@@ -162,7 +162,7 @@ export type InventoryEntry = {
   is_price_reduced?: boolean
   /** YYYY-MM-DD; null when the lot has no date. */
   expiry_date?: string | null
-  notes?: string
+  notes?: string | null
   /** F36 Market — hàng đặc biệt trên siêu thị */
   is_special: boolean
   /** F36 Market — checklist Kiểm hàng */

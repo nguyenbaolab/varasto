@@ -19,6 +19,7 @@ import { checkConflict } from '../utils/conflictUtils'
 import { checkExpiryInput, isoExpiryToDisplay } from '../utils/dateUtils'
 import { describeDiscount } from '../utils/discountEdit'
 import { suggestDiscount } from '../utils/discountSuggestion'
+import { buildLotPatch } from '../utils/lotPatch'
 import { qtyUnitForLocationType } from '../utils/qtyUnitUtils'
 
 type Draft = {
@@ -109,13 +110,14 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
     const store = useWarehouseStore.getState()
     const barcode = draft.barcode.trim()
     // Discount is not here: it has its own box, so this save can never overwrite it.
-    const patch: Partial<InventoryEntry> = {
-      quantity_boxes: quantity,
-      expiry_date: expiry.iso,
-      notes: draft.notes.trim() || undefined,
-      barcode: barcode || undefined,
-      ...(locationType === 'market' ? { is_special: draft.isSpecial } : {}),
-    }
+    const patch = buildLotPatch({
+      quantity,
+      expiryIso: expiry.iso,
+      notes: draft.notes,
+      barcode,
+      isSpecial: draft.isSpecial,
+      locationType,
+    })
 
     async function write() {
       await store.updateInventoryEntry(lot.id, patch)
