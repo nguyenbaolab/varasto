@@ -436,10 +436,14 @@ export default function PickingDetailScreen() {
         Alert.alert('Hoàn thành!', `Đã trừ ${result.deducted} mặt hàng.`)
         return
       }
-      if (result.deducted > 0 && result.failed.length > 0) {
+      if (result.closed !== undefined) {
+        const moved = result.movedTo ? ` Các mặt hàng đã trừ được chuyển sang đơn «${result.movedTo}».` : ''
+        const next = result.closed
+          ? 'Đơn được đóng để không trừ hai lần. Hãy kiểm tra tồn và tạo đơn mới cho phần còn thiếu.'
+          : 'Đơn vẫn ở trạng thái Đang lấy với phần chưa trừ — kiểm tra và thử lại.'
         Alert.alert(
           'Trừ tồn không hoàn tất',
-          `Đã trừ ${result.deducted} mặt hàng.\nLỗi ${result.failed.length} mặt hàng:\n${result.failed.join('\n')}\n\nĐơn vẫn ở trạng thái Đang lấy — kiểm tra và thử lại.`,
+          `Đã trừ ${result.deducted} mặt hàng.${moved}\nLỗi ${result.failed.length} mặt hàng:\n${result.failed.join('\n')}\n\n${next}`,
         )
         return
       }

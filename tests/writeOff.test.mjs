@@ -44,6 +44,13 @@ function use(tables, options, rpc) {
   return db
 }
 
+const pickingList = () => ({
+  picking_lists: [{ id: 'list1', title: 'Order', status: 'in_progress' }],
+  picking_list_items: [
+    { id: 'i1', picking_list_id: 'list1', inventory_entry_id: 'lot1', quantity_boxes: 4, is_picked: true },
+  ],
+})
+
 const input = { requestId: 'r1', lotId: 'lot1', quantity: 2, reason: 'damaged', shown: { zone_id: 'z1', quantity_boxes: 5 } }
 
 test('request ids are version 4 uuids and differ', () => {
@@ -182,7 +189,7 @@ test('a missing function turns the feature off and changes no stock', async () =
 test('completing a picking list keeps a write-off made after its read', async () => {
   const tables = {
     inventory_entries: [lot(10)],
-    picking_lists: [{ id: 'list1' }],
+    ...pickingList(),
   }
   let reads = 0
   use(tables, {
@@ -191,29 +198,21 @@ test('completing a picking list keeps a write-off made after its read', async ()
       if (request.table === 'inventory_entries' && ++reads === 2) tables.inventory_entries[0].quantity_boxes = 7
     },
   })
-  useWarehouseStore.setState({
-    pickingListItems: [
-      { id: 'i1', picking_list_id: 'list1', inventory_entry_id: 'lot1', quantity_boxes: 4, is_picked: true },
-    ],
-  })
+  useWarehouseStore.setState({ pickingListItems: pickingList().picking_list_items })
   const result = await store().completePicking('list1')
   assert.deepEqual(result, { success: true, deducted: 1, failed: [] })
   assert.equal(tables.inventory_entries[0].quantity_boxes, 3)
 })
 
 test('completing a picking list refuses when the write-off left too little', async () => {
-  const tables = { inventory_entries: [lot(10)] }
+  const tables = { inventory_entries: [lot(10)], ...pickingList() }
   let reads = 0
   use(tables, {
     onRequest: (request) => {
       if (request.table === 'inventory_entries' && ++reads === 2) tables.inventory_entries[0].quantity_boxes = 1
     },
   })
-  useWarehouseStore.setState({
-    pickingListItems: [
-      { id: 'i1', picking_list_id: 'list1', inventory_entry_id: 'lot1', quantity_boxes: 4, is_picked: true },
-    ],
-  })
+  useWarehouseStore.setState({ pickingListItems: pickingList().picking_list_items })
   const result = await store().completePicking('list1')
   assert.equal(result.success, false)
   assert.match(result.failed[0], /còn 1, cần 4/)

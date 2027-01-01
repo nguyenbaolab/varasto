@@ -179,7 +179,8 @@ export type WriteOffResult =
 /** `quantity` is what the lot holds now (`short`) or after the change (`saved`). */
 export type AdjustLotResult =
   | { status: 'saved' | 'short'; quantity: number }
-  | { status: 'gone' | 'error' }
+  /** `unknown`: the write got no reply, so it may or may not have been applied. */
+  | { status: 'gone' | 'error' | 'unknown' }
 
 const ADJUST_ATTEMPTS = 4
 
@@ -213,7 +214,7 @@ async function adjustLotQuantity(
       .eq('id', lotId)
       .eq('quantity_boxes', current)
       .select('id')
-    if (error) return { status: 'error' }
+    if (error) return { status: (error as { code?: string }).code ? 'error' : 'unknown' }
     if (data?.length) return { status: 'saved', quantity: next }
     current = undefined
   }
@@ -445,6 +446,10 @@ type WarehouseStore = {
     success: boolean
     deducted: number
     failed: string[]
+    /** Title of the completed list that now holds the deducted lines of a partial run. */
+    movedTo?: string
+    /** The list stayed completed although some lines were not deducted. */
+    closed?: boolean
   }>
   fetchLatestAuditEntry: () => Promise<AuditLog | null>
   fetchAuditLogs: (params: {
@@ -2331,27 +2336,60 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     await get().updatePickingList(id, { status: 'draft' })
   },
 
+  // Must never deduct a line twice: a retry, a second device or a lost reply may
+  // leave stock too high (and say so), not too low.
   completePicking: async (id) => {
-    const picked = get().pickingListItems.filter(
-      (i) => i.picking_list_id === id && i.is_picked,
-    )
-    if (picked.length === 0) {
+    const listed = get().pickingListItems
+    if (!listed.some((i) => i.picking_list_id === id && i.is_picked)) {
       return { success: false, deducted: 0, failed: [] }
     }
 
-    const pickedEntryIds = [...new Set(picked.map((i) => i.inventory_entry_id))]
+    // Close the list before touching stock, so nothing else can complete it meanwhile.
+    const completedAt = new Date().toISOString()
+    const setStatus = (data: Partial<PickingList>, from: PickingList['status']) =>
+      supabase.from('picking_lists').update(data).eq('id', id).eq('status', from).select('id')
+    // Only undoes our own close (same `completed_at`), never another device's.
+    const reopen = async () => {
+      const { data, error } = await supabase
+        .from('picking_lists')
+        .update({ status: 'in_progress', completed_at: null })
+        .eq('id', id)
+        .eq('completed_at', completedAt)
+        .select('id')
+      return !error && !!data?.length
+    }
+    const stop = async (reason: string) => {
+      await reopen()
+      await get().fetchPickingLists()
+      return { success: false, deducted: 0, failed: [reason] }
+    }
+
+    const claim = await setStatus({ status: 'completed', completed_at: completedAt }, 'in_progress')
+    // The reply may be lost after the write: reopen in case it was applied.
+    if (claim.error) return stop('Không bắt đầu trừ tồn được. Kiểm tra mạng và thử lại.')
+    if (!claim.data?.length) {
+      await get().fetchPickingLists()
+      return { success: false, deducted: 0, failed: ['Đơn này vừa được hoàn thành hoặc đổi trạng thái.'] }
+    }
+
+    // The lines as the server has them now, not as this screen last loaded them.
+    const lines = await supabase
+      .from('picking_list_items')
+      .select('*')
+      .eq('picking_list_id', id)
+      .eq('is_picked', true)
+    if (lines.error) return stop('Không tải được đơn. Thử lại.')
+    const picked = (lines.data ?? []) as PickingListItem[]
+    if (picked.length === 0) return stop('Không còn hàng nào được đánh dấu đã lấy.')
+
     const { data: rows, error: fetchErr } = await supabase
       .from('inventory_entries')
       .select('id, quantity_boxes')
-      .in('id', pickedEntryIds)
+      .in('id', [...new Set(picked.map((i) => i.inventory_entry_id))])
 
     if (fetchErr) {
       if (__DEV__) console.error('[warehouseStore] completePicking (fetch entries):', fetchErr)
-      return {
-        success: false,
-        deducted: 0,
-        failed: ['Không tải được tồn kho hiện tại. Thử lại.'],
-      }
+      return stop('Không tải được tồn kho hiện tại. Thử lại.')
     }
 
     const qtyById = new Map<string, number>()
@@ -2361,19 +2399,20 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
     const failed: string[] = []
 
-    // Phase 1 — tính newQty tuần tự trên map local (cùng lô nhiều item → gộp qty)
+    // Phase 1 — tính tuần tự trên map local (cùng lô nhiều item → gộp qty)
     type UpdatePlan = {
       entryId: string
       /** Stock as just read, and what picking takes from it. */
       readQty: number
       take: number
+      itemIds: string[]
       itemLabels: string[]
     }
     const updatePlans = new Map<string, UpdatePlan>()
 
     for (const item of picked) {
       const label =
-        item.product?.name ??
+        listed.find((i) => i.id === item.id)?.product?.name ??
         get().products.find((p) => p.id === item.product_id)?.name ??
         `Lô ${item.inventory_entry_id.slice(0, 8)}`
 
@@ -2390,18 +2429,19 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         continue
       }
 
-      const newQty = currentQty - item.quantity_boxes
-      qtyById.set(item.inventory_entry_id, newQty)
+      qtyById.set(item.inventory_entry_id, currentQty - item.quantity_boxes)
 
       const existing = updatePlans.get(item.inventory_entry_id)
       if (existing) {
         existing.take += item.quantity_boxes
+        existing.itemIds.push(item.id)
         existing.itemLabels.push(label)
       } else {
         updatePlans.set(item.inventory_entry_id, {
           entryId: item.inventory_entry_id,
           readQty: currentQty,
           take: item.quantity_boxes,
+          itemIds: [item.id],
           itemLabels: [label],
         })
       }
@@ -2416,7 +2456,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           return { plan, result }
         } catch (error) {
           if (__DEV__) console.error('[warehouseStore] completePicking (update):', error)
-          return { plan, result: { status: 'error' } as AdjustLotResult }
+          return { plan, result: { status: 'unknown' } as AdjustLotResult }
         }
       }),
     )
@@ -2433,34 +2473,68 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       }),
     }))
 
-    let deducted = 0
+    const doneIds: string[] = []
+    const unsureIds: string[] = []
     for (const { plan, result } of results) {
       if (result.status === 'saved') {
-        deducted += plan.itemLabels.length
+        doneIds.push(...plan.itemIds)
         continue
       }
+      if (result.status === 'unknown') unsureIds.push(...plan.itemIds)
       const why =
         result.status === 'short'
           ? `tồn không đủ (còn ${result.quantity}, cần ${plan.take})`
           : result.status === 'gone'
             ? 'lô đã bị xóa'
-            : 'lỗi cập nhật tồn'
+            : result.status === 'unknown'
+              ? 'chưa rõ đã trừ hay chưa, hãy kiểm tra tồn'
+              : 'lỗi cập nhật tồn'
       for (const label of plan.itemLabels) failed.push(`${label}: ${why}`)
     }
 
+    const deducted = doneIds.length
     if (deducted > 0) {
       await get().fetchAllInventoryEntries()
     }
 
-    if (failed.length === 0 && deducted > 0) {
-      await get().updatePickingList(id, {
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-      })
+    if (failed.length === 0) {
+      await get().fetchPickingLists()
       return { success: true, deducted, failed: [] }
     }
 
-    return { success: false, deducted, failed }
+    // Partial: lines that were (or may have been) deducted leave this list, and
+    // only then is it reopened for the rest.
+    const title = get().pickingLists.find((list) => list.id === id)?.title ?? 'Đơn lấy hàng'
+    const moveOut = async (itemIds: string[], suffix: string): Promise<string | null> => {
+      const name = `${title} (${suffix})`
+      const created = await supabase
+        .from('picking_lists')
+        .insert({ title: name, status: 'completed', completed_at: completedAt })
+        .select('id')
+        .single()
+      const target = (created.data as { id: string } | null)?.id
+      if (created.error || !target) return null
+      const moved = await supabase
+        .from('picking_list_items')
+        .update({ picking_list_id: target })
+        .in('id', itemIds)
+        .select('id')
+      return !moved.error && moved.data?.length === itemIds.length ? name : null
+    }
+
+    let movedTo: string | undefined
+    let separated = true
+    if (doneIds.length > 0) {
+      const name = await moveOut(doneIds, 'đã trừ')
+      if (name) movedTo = name
+      else separated = false
+    }
+    if (separated && unsureIds.length > 0) separated = (await moveOut(unsureIds, 'cần kiểm tra')) !== null
+    // Left completed when it could not be separated: a retry would deduct again.
+    const closed = !separated || !(await reopen())
+
+    await get().fetchPickingLists()
+    return { success: false, deducted, failed, movedTo, closed }
   },
 
   fetchLatestAuditEntry: async () => {

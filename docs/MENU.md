@@ -55,6 +55,13 @@ quantity only when it was changed and only over the value it was changed from;
 completing a picking list and adding to an existing lot apply their change to
 the quantity the lot holds at that moment.
 
+Completing a picking list closes it before stock is touched, so the same line is
+never deducted twice (retry, second device, lost reply). If only some lines
+could be deducted, those move to a completed list named «… (đã trừ)» and the
+original reopens with the rest; lines whose write got no reply move to
+«… (cần kiểm tra)» for a manual stock check. If that separation fails, the list
+stays completed.
+
 ## Discount suggestions
 
 The app only suggests. It never discounts, raises a percentage or moves a lot by
