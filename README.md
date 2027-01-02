@@ -40,6 +40,12 @@ All screenshots use invented sample data and a local stand-in for the backend. T
 
 <img src="docs/screenshots/viewer.png" alt="varasto-viewer showing lots with expiry status" width="720">
 
+### Languages
+
+The interface is available in Vietnamese and English. On first run it follows the device language (Vietnamese for `vi`, English otherwise); the VI/EN switch on the sign-in and Settings screens is remembered. Data typed by users is never translated.
+
+In the code, the Vietnamese text passed to `tr()` is the key and `utils/i18n.en.ts` holds the English. `npm test` fails when an entry is missing or unused.
+
 ## Architecture
 
 The app talks to Supabase directly with the anon key; there is no custom server. Access rules are enforced by Row Level Security.

@@ -118,7 +118,7 @@ const LotRow = memo(function LotRow({
               {lot.productName}
             </Text>
             <Text style={[styles.qty, { color: colors.text }]}>
-              {lot.quantityBoxes} {qtyUnitForLocationType(lot.locationType)}
+              {lot.quantityBoxes} {qtyUnitForLocationType(lot.locationType, lot.quantityBoxes)}
             </Text>
           </View>
           <Text style={[styles.meta, { color: colors.sub }]} numberOfLines={1}>

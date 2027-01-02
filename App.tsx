@@ -184,7 +184,7 @@ function TabNavigator() {
         component={MapStackNavigator}
         listeners={stackTabPressListener}
         options={{
-          tabBarLabel: appMode === 'warehouse' ? 'Kho' : tr('Siêu thị'),
+          tabBarLabel: appMode === 'warehouse' ? tr('Kho') : tr('Siêu thị'),
           tabBarIcon: () => <Text>🗺️</Text>,
         }}
       />

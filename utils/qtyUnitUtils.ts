@@ -2,8 +2,9 @@ import type { Location } from '../types'
 import { tr } from './i18n'
 
 /** Đơn vị số lượng theo loại location (không theo appMode global). */
-export function qtyUnitForLocationType(type: 'warehouse' | 'market'): string {
-  return type === 'warehouse' ? tr('thùng') : tr('sản phẩm')
+export function qtyUnitForLocationType(type: 'warehouse' | 'market', count?: number): string {
+  if (type === 'warehouse') return count === 1 ? tr('thùng||1') : tr('thùng')
+  return count === 1 ? tr('sản phẩm||unit') : tr('sản phẩm')
 }
 
 /**

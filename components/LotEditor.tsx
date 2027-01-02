@@ -361,7 +361,7 @@ export function LotEditFields({
             ? {
                 lotId: lot.id,
                 productName,
-                detail: `${lot.quantity_boxes} ${unit}${lot.expiry_date ? tr(' · Hạn {v}', { v: isoExpiryToDisplay(lot.expiry_date) }) : ''}`,
+                detail: `${lot.quantity_boxes} ${qtyUnitForLocationType(locationType, lot.quantity_boxes)}${lot.expiry_date ? tr(' · Hạn {v}', { v: isoExpiryToDisplay(lot.expiry_date) }) : ''}`,
                 lot,
                 suggestion: suggestDiscount({ lot, product: lot.product, locationType, levels }),
               }

@@ -758,7 +758,7 @@ export default function ProductsScreen() {
                         <View style={styles.lotRow}>
                           <View style={[styles.lotDot, { backgroundColor: dotColor }]} />
                           <Text style={[styles.lotText, { color: colors.sub }]}>
-                            {tr('Hạn: {v} · {quantity_boxes} {v2}', { v: formatExpiryDate(lot.expiry_date), quantity_boxes: lot.quantity_boxes, v2: qtyUnitForLocationType(locationTypeOfEntry(lot, locationById)) })}
+                            {tr('Hạn: {v} · {quantity_boxes} {v2}', { v: formatExpiryDate(lot.expiry_date), quantity_boxes: lot.quantity_boxes, v2: qtyUnitForLocationType(locationTypeOfEntry(lot, locationById), lot.quantity_boxes) })}
                           </Text>
                         </View>
                       </View>

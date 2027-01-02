@@ -505,7 +505,7 @@ export default function ZoneDetailSheet({
                               </Text>
                             </TouchableOpacity>
                           )}
-                          <Text style={[styles.itemQty, { color: colors.sub }]}>{group.totalBoxes} {qtyUnit}</Text>
+                          <Text style={[styles.itemQty, { color: colors.sub }]}>{group.totalBoxes} {getQtyUnit(group.totalBoxes)}</Text>
                         </View>
                         <View style={[styles.expiryDot, { backgroundColor: worstColor }]} />
                       </View>
@@ -530,7 +530,7 @@ export default function ZoneDetailSheet({
                                 disabled={isReadOnly}
                               >
                                 <View style={styles.lotInfo}>
-                                  <Text style={[styles.lotText, { color: colors.text }]}>{lot.quantity_boxes} {qtyUnit}</Text>
+                                  <Text style={[styles.lotText, { color: colors.text }]}>{lot.quantity_boxes} {getQtyUnit(lot.quantity_boxes)}</Text>
                                   <Text style={[styles.lotSubText, { color: colors.sub }]}>{tr('Hạn: {lotExpiry}', { lotExpiry })}</Text>
                                   {!!lot.barcode && <Text style={[styles.lotSubText, { color: colors.sub }]}>Barcode: {lot.barcode}</Text>}
                                 </View>

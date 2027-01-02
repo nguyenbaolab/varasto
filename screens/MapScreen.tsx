@@ -997,7 +997,7 @@ export default function MapScreen() {
                           {product?.name ?? tr('Sản phẩm không xác định')}
                         </Text>
                         <Text style={[styles.resultLotMeta, { color: colors.sub }]} numberOfLines={2}>
-                          {tr('{v} · Tầng {tier} · {quantity_boxes} {qtyUnit}{v2}', { v: entry.zone?.name ?? '—', tier: entry.tier, quantity_boxes: entry.quantity_boxes, qtyUnit, v2: entry.expiry_date ? ` · ${formatResultExpiry(entry.expiry_date)}` : '' })}
+                          {tr('{v} · Tầng {tier} · {quantity_boxes} {qtyUnit}{v2}', { v: entry.zone?.name ?? '—', tier: entry.tier, quantity_boxes: entry.quantity_boxes, qtyUnit: getQtyUnit(entry.quantity_boxes), v2: entry.expiry_date ? ` · ${formatResultExpiry(entry.expiry_date)}` : '' })}
                         </Text>
                       </View>
                     </TouchableOpacity>
@@ -1013,7 +1013,7 @@ export default function MapScreen() {
                 style={[styles.resultText, styles.collapsedSummaryText, { color: colors.text }]}
                 numberOfLines={1}
               >
-                {summary.productName} — {summary.totalBoxes} {qtyUnit} — {tr('{size} zone', { size: summary.zoneIds.size })}
+                {summary.productName} — {summary.totalBoxes} {getQtyUnit(summary.totalBoxes)} — {tr('{size} zone', { size: summary.zoneIds.size })}
               </Text>
             ))
           )}

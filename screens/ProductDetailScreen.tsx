@@ -1330,7 +1330,7 @@ export default function ProductDetailScreen() {
                       </View>
                     )}
                     <Text style={[styles.lotSub, { color: colors.sub }]}>
-                      {tr('{quantity_boxes} {lotUnit} · Hạn: {v}', { quantity_boxes: lot.quantity_boxes, lotUnit, v: formatExpiryDate(lot.expiry_date) })}
+                      {tr('{quantity_boxes} {lotUnit} · Hạn: {v}', { quantity_boxes: lot.quantity_boxes, lotUnit: qtyUnitForLocationType(locType, lot.quantity_boxes), v: formatExpiryDate(lot.expiry_date) })}
                     </Text>
                     {!!lot.barcode && <Text style={[styles.lotSub, { color: colors.sub }]}>Barcode: {lot.barcode}</Text>}
                     {!!lot.notes && <Text style={[styles.lotSub, { color: colors.sub }]}>{lot.notes}</Text>}

@@ -1,6 +1,7 @@
 /** English text, keyed by the Vietnamese text used in the code. */
 export const en: Record<string, string> = {
   'Hôm nay': 'Today',
+  'Kho': 'Warehouse',
   'Siêu thị': 'Store',
   'Sản phẩm': 'Products',
   'Lấy hàng': 'Picking',
@@ -39,7 +40,6 @@ export const en: Record<string, string> = {
   'Không có hạn': 'No expiry date',
   'Đóng': 'Close',
   'Tất cả': 'All',
-  'Kho': 'Warehouse',
   'Lọc': 'Filter',
   'Tất cả kho': 'All warehouses',
   'Tất cả zone': 'All zones',
@@ -719,7 +719,6 @@ export const en: Record<string, string> = {
   'Nhập mật khẩu': 'Enter password',
   'Chưa có hàng đặc biệt': 'No special items yet',
   'Đang tải…': 'Loading…',
-  'sản phẩm': 'products',
   '{checked}/{total} đã kiểm': '{checked}/{total} checked',
   'Chưa cấu hình': 'Not configured',
   'Bật · {v} hàng ngày': 'On · {v} daily',
@@ -796,6 +795,9 @@ export const en: Record<string, string> = {
   'Xóa ảnh thất bại': 'Photo deletion failed',
   'Xóa ảnh ghi chú thất bại': 'Note photo deletion failed',
   'Còn hạn': 'In date',
+  'thùng||1': 'box',
+  'sản phẩm||unit': 'item',
+  'sản phẩm': 'items',
   '{warehouseQty} thùng': '{warehouseQty} {warehouseQty|box|boxes}',
   '{marketQty} sản phẩm': '{marketQty} {marketQty|item|items}',
   '⚠️ Lấy khỏi kệ': '⚠️ Take off the shelf',

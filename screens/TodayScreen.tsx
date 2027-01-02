@@ -333,7 +333,7 @@ export default function TodayScreen() {
     suggestion: DiscountTarget['suggestion'],
   ) {
     const zone = allZones.find((z) => z.id === entry.zone_id)
-    const unit = qtyUnitForLocationType(typeByZone.get(entry.zone_id) ?? 'warehouse')
+    const unit = qtyUnitForLocationType(typeByZone.get(entry.zone_id) ?? 'warehouse', entry.quantity_boxes)
     const expiry = entry.expiry_date ? tr(' · Hạn {v}', { v: isoExpiryToDisplay(entry.expiry_date) }) : ''
     setDiscountTarget({
       lotId: entry.id,

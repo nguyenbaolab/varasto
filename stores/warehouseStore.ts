@@ -27,6 +27,7 @@ import {
 } from '../types'
 import { sameDiscount, type DiscountValue } from '../utils/discountEdit'
 import { locale, tr } from '../utils/i18n'
+import { qtyUnitForLocationType } from '../utils/qtyUnitUtils'
 
 /** KI-064 — chặn Realtime location-merge ghi đè khi đang fetch full inventory */
 let allInventoryFetchInFlight = false
@@ -303,7 +304,7 @@ type WarehouseStore = {
   /** Label đơn vị số lượng theo mode: thùng | sản phẩm */
   // TODO: Phase tiếp theo — cho user tự thêm mode + đơn vị custom (bảng location_types).
   // Hiện tại hardcode 'warehouse' → 'thùng', 'market' → 'sản phẩm'.
-  getQtyUnit: () => string
+  getQtyUnit: (count?: number) => string
   setLocateIntent: (intent: LocateIntent) => void
   clearLocateIntent: () => void
   fetchLocations: () => Promise<void>
@@ -588,7 +589,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
   // TODO: Phase tiếp theo — cho user tự thêm mode + đơn vị custom (bảng location_types).
   // Hiện tại hardcode 'warehouse' → 'thùng', 'market' → 'sản phẩm'.
-  getQtyUnit: () => (get().appMode === 'warehouse' ? tr('thùng') : tr('sản phẩm')),
+  getQtyUnit: (count) => qtyUnitForLocationType(get().appMode === 'warehouse' ? 'warehouse' : 'market', count),
 
   setLocateIntent: (intent) => set({ locateIntent: intent }),
 
