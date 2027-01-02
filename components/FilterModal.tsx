@@ -12,6 +12,7 @@ import {
 import { useThemeStore } from '../stores/themeStore'
 import { normalizeText } from '../utils/textUtils'
 import type { Location, Zone } from '../types'
+import { tr, useLang } from '../utils/i18n'
 
 export type FilterMode = 'all' | 'warehouse' | 'market'
 
@@ -32,14 +33,14 @@ type FilterModalProps = {
 }
 
 const MODE_OPTIONS_ALL: { value: FilterMode; label: string }[] = [
-  { value: 'all', label: 'Tất cả' },
-  { value: 'warehouse', label: 'Kho' },
-  { value: 'market', label: 'Siêu thị' },
+  { value: 'all', get label() { return tr('Tất cả') } },
+  { value: 'warehouse', get label() { return tr('Kho') } },
+  { value: 'market', get label() { return tr('Siêu thị') } },
 ]
 
 const MODE_OPTIONS_REQUIRED: { value: FilterMode; label: string }[] = [
-  { value: 'warehouse', label: 'Kho' },
-  { value: 'market', label: 'Siêu thị' },
+  { value: 'warehouse', get label() { return tr('Kho') } },
+  { value: 'market', get label() { return tr('Siêu thị') } },
 ]
 
 /** Đếm filter đang active — dùng cho badge nút Lọc bên ngoài. */
@@ -55,9 +56,9 @@ export function countActiveFilters(
 }
 
 const MODE_LABEL: Record<FilterMode, string> = {
-  all: 'Tất cả',
-  warehouse: 'Kho',
-  market: 'Siêu thị',
+  get all() { return tr('Tất cả') },
+  get warehouse() { return tr('Kho') },
+  get market() { return tr('Siêu thị') },
 }
 
 /**
@@ -90,7 +91,7 @@ export function formatFilterSummary(params: {
     if (zoneName) parts.push(zoneName)
   }
 
-  return parts.length > 0 ? parts.join(' · ') : 'Lọc'
+  return parts.length > 0 ? parts.join(' · ') : tr('Lọc')
 }
 
 export default function FilterModal({
@@ -107,6 +108,7 @@ export default function FilterModal({
   onReset,
   allowAllMode = true,
 }: FilterModalProps) {
+  useLang()
   const { colors } = useThemeStore()
   const [locationListOpen, setLocationListOpen] = useState(false)
   const [zoneListOpen, setZoneListOpen] = useState(false)
@@ -131,10 +133,10 @@ export default function FilterModal({
 
   const locationLabel = selectedLocationId
     ? locations.find((l) => l.id === selectedLocationId)?.name ?? '…'
-    : 'Tất cả kho'
+    : tr('Tất cả kho')
   const zoneLabel = selectedZoneId
     ? zones.find((z) => z.id === selectedZoneId)?.name ?? '…'
-    : 'Tất cả zone'
+    : tr('Tất cả zone')
   const zoneDisabled = !selectedLocationId
 
   function handleClose() {
@@ -173,7 +175,7 @@ export default function FilterModal({
           style={[styles.box, { backgroundColor: colors.card }]}
           onPress={(e) => e.stopPropagation()}
         >
-          <Text style={[styles.title, { color: colors.text }]}>Bộ lọc</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{tr('Bộ lọc')}</Text>
 
           <Text style={[styles.sectionLabel, { color: colors.sub }]}>Mode</Text>
           <View style={styles.modeRow}>
@@ -205,7 +207,7 @@ export default function FilterModal({
             })}
           </View>
 
-          <Text style={[styles.sectionLabel, { color: colors.sub }]}>Kho</Text>
+          <Text style={[styles.sectionLabel, { color: colors.sub }]}>{tr('Kho')}</Text>
           <TouchableOpacity
             style={[styles.dropdownBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
             onPress={() => {
@@ -232,7 +234,7 @@ export default function FilterModal({
                 ]}
                 value={locationSearch}
                 onChangeText={setLocationSearch}
-                placeholder="Tìm kho..."
+                placeholder={tr('Tìm kho...')}
                 placeholderTextColor={colors.sub}
                 autoFocus
               />
@@ -248,7 +250,7 @@ export default function FilterModal({
                   onPress={() => handleLocation(null)}
                 >
                   <Text style={[styles.optionText, { color: colors.text, fontWeight: selectedLocationId ? '500' : '700' }]}>
-                    Tất cả kho
+                    {tr('Tất cả kho')}
                   </Text>
                   {!selectedLocationId ? <Text style={{ color: colors.accent }}>✓</Text> : null}
                 </TouchableOpacity>
@@ -305,7 +307,7 @@ export default function FilterModal({
               ]}
               numberOfLines={1}
             >
-              {zoneDisabled ? 'Chọn kho trước' : zoneLabel}
+              {zoneDisabled ? tr('Chọn kho trước') : zoneLabel}
             </Text>
             <Text style={{ color: colors.sub }}>▾</Text>
           </TouchableOpacity>
@@ -322,7 +324,7 @@ export default function FilterModal({
                 ]}
                 value={zoneSearch}
                 onChangeText={setZoneSearch}
-                placeholder="Tìm zone..."
+                placeholder={tr('Tìm zone...')}
                 placeholderTextColor={colors.sub}
                 autoFocus
               />
@@ -338,7 +340,7 @@ export default function FilterModal({
                   onPress={() => handleZone(null)}
                 >
                   <Text style={[styles.optionText, { color: colors.text, fontWeight: selectedZoneId ? '500' : '700' }]}>
-                    Tất cả zone
+                    {tr('Tất cả zone')}
                   </Text>
                   {!selectedZoneId ? <Text style={{ color: colors.accent }}>✓</Text> : null}
                 </TouchableOpacity>
@@ -374,14 +376,14 @@ export default function FilterModal({
             style={[styles.resetBtn, { borderColor: colors.border }]}
             onPress={handleReset}
           >
-            <Text style={{ color: colors.text, fontWeight: '600', fontSize: 14 }}>Xóa bộ lọc</Text>
+            <Text style={{ color: colors.text, fontWeight: '600', fontSize: 14 }}>{tr('Xóa bộ lọc')}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.closeBtn, { backgroundColor: colors.accent }]}
             onPress={handleClose}
           >
-            <Text style={{ color: colors.card, fontWeight: '700', fontSize: 15 }}>Đóng</Text>
+            <Text style={{ color: colors.card, fontWeight: '700', fontSize: 15 }}>{tr('Đóng')}</Text>
           </TouchableOpacity>
         </Pressable>
       </Pressable>

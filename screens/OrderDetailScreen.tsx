@@ -19,18 +19,20 @@ import { useShallow } from 'zustand/react/shallow'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
 import { OrderItem, OrderListStatus } from '../types'
 import { normalizeText } from '../utils/textUtils'
+import { tr, useLang } from '../utils/i18n'
 
 type RouteParams = {
   orderListId: string
 }
 
 function statusLabel(status: OrderListStatus): string {
-  if (status === 'confirmed') return 'Đã confirm'
-  if (status === 'placed') return 'Đã đặt hàng'
-  return 'Đang soạn'
+  if (status === 'confirmed') return tr('Đã confirm')
+  if (status === 'placed') return tr('Đã đặt hàng')
+  return tr('Đang soạn')
 }
 
 export default function OrderDetailScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const { orderListId } = (route.params || {}) as RouteParams
@@ -124,7 +126,7 @@ export default function OrderDetailScreen() {
     if (editingItemId !== itemId) return true
     const qty = Number(itemEditQty)
     if (!Number.isFinite(qty) || qty <= 0 || qty !== Math.floor(qty)) {
-      Alert.alert(`Số ${qtyUnit} không hợp lệ`, `Số ${qtyUnit} phải là số nguyên lớn hơn 0.`)
+      Alert.alert(tr('Số {qtyUnit} không hợp lệ', { qtyUnit }), tr('Số {qtyUnit} phải là số nguyên lớn hơn 0.', { qtyUnit }))
       return false
     }
     await updateOrderItem(itemId, { quantity_boxes: qty, notes: itemEditNotes.trim() || null })
@@ -178,12 +180,12 @@ export default function OrderDetailScreen() {
   function requestDeleteList() {
     if (!orderList || orderList.status !== 'draft') return
     Alert.alert(
-      'Bạn có chắc muốn xóa danh sách này không?',
-      'Hành động này không thể hoàn tác.',
+      tr('Bạn có chắc muốn xóa danh sách này không?'),
+      tr('Hành động này không thể hoàn tác.'),
       [
-        { text: 'Huỷ', style: 'cancel' },
+        { text: tr('Huỷ'), style: 'cancel' },
         {
-          text: 'Xóa',
+          text: tr('Xóa'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -200,7 +202,7 @@ export default function OrderDetailScreen() {
     if (!orderList) return
     const qty = Number(qtyInput)
     if (!Number.isFinite(qty) || qty <= 0 || qty !== Math.floor(qty)) {
-      Alert.alert(`Số ${qtyUnit} không hợp lệ`, `Số ${qtyUnit} phải là số nguyên lớn hơn 0.`)
+      Alert.alert(tr('Số {qtyUnit} không hợp lệ', { qtyUnit }), tr('Số {qtyUnit} phải là số nguyên lớn hơn 0.', { qtyUnit }))
       return
     }
     const normalizedName = name.trim().toLowerCase()
@@ -237,8 +239,8 @@ export default function OrderDetailScreen() {
       await addOrMergeItem(matched.name, matched.id, false)
       return
     }
-    Alert.alert('Sản phẩm chưa có trong kho', `Thêm "${text}" vào list với đánh dấu ⭐ tự thêm?`, [
-      { text: 'Huỷ', style: 'cancel' },
+    Alert.alert(tr('Sản phẩm chưa có trong kho'), tr('Thêm "{text}" vào list với đánh dấu ⭐ tự thêm?', { text }), [
+      { text: tr('Huỷ'), style: 'cancel' },
       {
         text: 'OK',
         onPress: () => {
@@ -251,7 +253,7 @@ export default function OrderDetailScreen() {
   if (!orderList) {
     return (
       <SafeAreaView style={[styles.emptyWrap, { backgroundColor: colors.bg }]}>
-        <Text style={{ color: colors.sub }}>Không tìm thấy list đặt hàng.</Text>
+        <Text style={{ color: colors.sub }}>{tr('Không tìm thấy list đặt hàng.')}</Text>
       </SafeAreaView>
     )
   }
@@ -297,20 +299,20 @@ export default function OrderDetailScreen() {
         )}
         {isDraft && canWrite && (
           <TouchableOpacity style={[styles.deleteListBtn, { borderColor: colors.border, backgroundColor: colors.card }]} onPress={requestDeleteList}>
-            <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>Xóa list</Text>
+            <Text style={{ color: colors.text, fontSize: 12, fontWeight: '600' }}>{tr('Xóa list')}</Text>
           </TouchableOpacity>
         )}
       </View>
-      <Text style={[styles.status, { color: colors.sub }]}>Trạng thái: {statusLabel(orderList.status)}</Text>
+      <Text style={[styles.status, { color: colors.sub }]}>{tr('Trạng thái: {v}', { v: statusLabel(orderList.status) })}</Text>
 
       {canWrite ? (
       <View style={[styles.addBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.label, { color: colors.sub }]}>Thêm sản phẩm vào list</Text>
+        <Text style={[styles.label, { color: colors.sub }]}>{tr('Thêm sản phẩm vào list')}</Text>
         <TextInput
           style={[styles.input, styles.searchField, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Nhập tên sản phẩm..."
+          placeholder={tr('Nhập tên sản phẩm...')}
           placeholderTextColor={colors.sub}
           editable={!isLocked}
           maxLength={100}
@@ -321,7 +323,7 @@ export default function OrderDetailScreen() {
             value={qtyInput}
             onChangeText={setQtyInput}
             keyboardType="numeric"
-            placeholder={`Số ${qtyUnit}`}
+            placeholder={tr('Số {qtyUnit}', { qtyUnit })}
             placeholderTextColor={colors.sub}
             editable={!isLocked}
             maxLength={6}
@@ -330,7 +332,7 @@ export default function OrderDetailScreen() {
             style={[styles.input, styles.noteInput, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
             value={noteInput}
             onChangeText={setNoteInput}
-            placeholder="Ghi chú"
+            placeholder={tr('Ghi chú')}
             placeholderTextColor={colors.sub}
             editable={!isLocked}
             maxLength={500}
@@ -353,7 +355,7 @@ export default function OrderDetailScreen() {
           onPress={() => void handleAddFromQuery()}
           disabled={isLocked}
         >
-          <Text style={{ color: colors.card, fontWeight: '700' }}>Thêm sản phẩm</Text>
+          <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Thêm sản phẩm')}</Text>
         </TouchableOpacity>
       </View>
       ) : null}
@@ -400,7 +402,7 @@ export default function OrderDetailScreen() {
                         style={[styles.input, styles.inlineNote, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                         value={itemEditNotes}
                         onChangeText={setItemEditNotes}
-                        placeholder="Ghi chú"
+                        placeholder={tr('Ghi chú')}
                         placeholderTextColor={colors.sub}
                         editable={!isLocked}
                         maxLength={500}
@@ -428,7 +430,7 @@ export default function OrderDetailScreen() {
                     style={[styles.deleteItemBtn, { borderColor: colors.border, backgroundColor: colors.bg }]}
                     onPress={() => void deleteOrderItem(item.id)}
                   >
-                    <Text style={{ color: colors.text, fontSize: 12 }}>Xóa</Text>
+                    <Text style={{ color: colors.text, fontSize: 12 }}>{tr('Xóa')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -439,7 +441,7 @@ export default function OrderDetailScreen() {
 
       <View style={styles.footerActions}>
         <TouchableOpacity style={[styles.footerBtn, { backgroundColor: colors.bg, borderColor: colors.border }]} onPress={() => { if (__DEV__) console.log('[Order] export PDF placeholder', orderList.id) }}>
-          <Text style={{ color: colors.text, fontWeight: '700' }}>Xuất PDF</Text>
+          <Text style={{ color: colors.text, fontWeight: '700' }}>{tr('Xuất PDF')}</Text>
         </TouchableOpacity>
         {canWrite && orderList.status === 'draft' && (
           <>
@@ -447,26 +449,26 @@ export default function OrderDetailScreen() {
               <Text style={{ color: colors.card, fontWeight: '700' }}>Confirm</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.footerBtn, { backgroundColor: colors.accent }]} onPress={() => void markOrderPlaced(orderList.id)}>
-              <Text style={{ color: colors.card, fontWeight: '700' }}>Đã đặt hàng</Text>
+              <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Đã đặt hàng')}</Text>
             </TouchableOpacity>
           </>
         )}
         {canWrite && orderList.status === 'confirmed' && (
           <TouchableOpacity style={[styles.footerBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => void updateOrderList(orderList.id, { status: 'draft' })}>
-            <Text style={{ color: colors.text, fontWeight: '700' }}>Mở lại</Text>
+            <Text style={{ color: colors.text, fontWeight: '700' }}>{tr('Mở lại')}</Text>
           </TouchableOpacity>
         )}
         {canWrite && orderList.status === 'placed' && (
           <TouchableOpacity
             style={[styles.footerBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => {
-              Alert.alert('Mở lại list đã đặt?', 'Chỉ dùng trong trường hợp đặc biệt.', [
-                { text: 'Huỷ', style: 'cancel' },
-                { text: 'Mở lại', onPress: () => void updateOrderList(orderList.id, { status: 'draft' }) },
+              Alert.alert(tr('Mở lại list đã đặt?'), tr('Chỉ dùng trong trường hợp đặc biệt.'), [
+                { text: tr('Huỷ'), style: 'cancel' },
+                { text: tr('Mở lại'), onPress: () => void updateOrderList(orderList.id, { status: 'draft' }) },
               ])
             }}
           >
-            <Text style={{ color: colors.text, fontWeight: '700' }}>Mở lại</Text>
+            <Text style={{ color: colors.text, fontWeight: '700' }}>{tr('Mở lại')}</Text>
           </TouchableOpacity>
         )}
       </View>

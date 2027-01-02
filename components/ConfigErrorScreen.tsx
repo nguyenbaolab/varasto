@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
+import { tr, useLang } from '../utils/i18n'
 
 type Props = {
   title?: string
@@ -9,10 +10,11 @@ type Props = {
 
 /** Màn hình khi thiếu EXPO_PUBLIC_* (thường gặp trên APK EAS chưa set env). */
 export default function ConfigErrorScreen({
-  title = 'Chưa cấu hình kết nối',
+  title = tr('Chưa cấu hình kết nối'),
   message,
   hint,
 }: Props) {
+  useLang()
   return (
     <View style={styles.container}>
       <StatusBar style="light" />

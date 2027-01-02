@@ -23,6 +23,7 @@ import { normalizeText } from '../utils/textUtils'
 import { checkExpiryInput } from '../utils/dateUtils'
 import ProductCreateForm from '../components/ProductCreateForm'
 import ExpiryDateField from '../components/ExpiryDateField'
+import { tr, useLang } from '../utils/i18n'
 
 type AddInventoryRouteParams = {
   zoneId?: string
@@ -38,6 +39,7 @@ type AddInventoryRouteParams = {
 }
 
 export default function AddInventoryScreen() {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const route = useRoute()
   const {
@@ -110,7 +112,7 @@ export default function AddInventoryScreen() {
       return
     }
 
-    setBarcodeSearchWarning('Chưa có sản phẩm với mã này')
+    setBarcodeSearchWarning(tr('Chưa có sản phẩm với mã này'))
   }
 
   function openProductBarcodeScanner() {
@@ -124,7 +126,7 @@ export default function AddInventoryScreen() {
 
   useEffect(() => {
     if (isReadOnly) {
-      Alert.alert('Bạn không có quyền thực hiện thao tác này')
+      Alert.alert(tr('Bạn không có quyền thực hiện thao tác này'))
       if (returnTab) {
         navigateToTabMainFromNestedStack(navigation, returnTab)
       } else {
@@ -165,13 +167,13 @@ export default function AddInventoryScreen() {
     const pFull = products.find((p) => p.id === selectedProduct.id) ?? selectedProduct
     const l1id = pFull.category_level1_id ?? null
     const l2id = pFull.category_level2_id ?? null
-    if (!l1id && !l2id) return 'Chưa phân loại'
+    if (!l1id && !l2id) return tr('Chưa phân loại')
     const l1n = l1id ? productCategoriesL1.find((c) => c.id === l1id)?.name : null
     const l2n = l2id ? productCategoriesL2.find((c) => c.id === l2id)?.name : null
     const left = l1n ?? '—'
     const right = l2id ? (l2n ?? '—') : '—'
     return `${left} · ${right}`
-  }, [selectedProduct, showCreateProduct, products, productCategoriesL1, productCategoriesL2])
+  }, [selectedProduct, showCreateProduct, products, productCategoriesL1, productCategoriesL2, lang])
 
   useEffect(() => {
     if (!productId || selectedProduct) return
@@ -213,28 +215,28 @@ export default function AddInventoryScreen() {
 
   async function handleSaveInventory() {
     if (!selectedProduct) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng chọn sản phẩm.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Vui lòng chọn sản phẩm.'))
       return
     }
 
     if (!selectedZoneId) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng chọn zone.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Vui lòng chọn zone.'))
       return
     }
     if (!selectedTier) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng chọn tầng.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Vui lòng chọn tầng.'))
       return
     }
 
     const quantity = Number(quantityBoxes)
     if (!Number.isFinite(quantity) || quantity < 0 || quantity !== Math.floor(quantity)) {
-      Alert.alert(`Số ${qtyUnit} không hợp lệ`, `Số ${qtyUnit} phải là số nguyên lớn hơn hoặc bằng 0.`)
+      Alert.alert(tr('Số {qtyUnit} không hợp lệ', { qtyUnit }), tr('Số {qtyUnit} phải là số nguyên lớn hơn hoặc bằng 0.', { qtyUnit }))
       return
     }
 
     const expiry = checkExpiryInput(expiryDisplay)
     if (expiry.error !== null) {
-      Alert.alert('Hạn không hợp lệ', expiry.error)
+      Alert.alert(tr('Hạn không hợp lệ'), expiry.error)
       return
     }
     const expiryDateIso = expiry.iso ?? undefined
@@ -245,8 +247,8 @@ export default function AddInventoryScreen() {
       const conflicting = await checkBarcodeConflict(lotBarcode.trim(), selectedProduct.id)
       if (conflicting) {
         Alert.alert(
-          'Mã vạch đã tồn tại',
-          `Mã vạch "${lotBarcode.trim()}" đã thuộc về sản phẩm "${conflicting.name}".`,
+          tr('Mã vạch đã tồn tại'),
+          tr('Mã vạch "{v}" đã thuộc về sản phẩm "{name}".', { v: lotBarcode.trim(), name: conflicting.name }),
           [{ text: 'OK' }],
         )
         void logBarcodeConflict(
@@ -282,18 +284,18 @@ export default function AddInventoryScreen() {
 
     if (duplicatedLot) {
       Alert.alert(
-        'Đã có lô này',
-        `Đã có lô này, bạn muốn cộng thêm ${quantity} ${qtyUnit}?`,
+        tr('Đã có lô này'),
+        tr('Đã có lô này, bạn muốn cộng thêm {quantity} {qtyUnit}?', { quantity, qtyUnit }),
         [
           {
-            text: 'Hủy',
+            text: tr('Hủy'),
             style: 'cancel',
             onPress: () => {
               setIsSaving(false)
             },
           },
           {
-            text: 'Cộng thêm',
+            text: tr('Cộng thêm'),
             onPress: async () => {
               // Through the store so local state updates at once. Adds to the stock held
               // now, keeping any write-off or picking made while this dialog was open.
@@ -302,7 +304,7 @@ export default function AddInventoryScreen() {
                 .addToLot(duplicatedLot.id, quantity, { notes: batchNote.trim() || undefined })
               setIsSaving(false)
               if (added.status !== 'saved') {
-                Alert.alert('Chưa lưu', 'Không cộng được vào lô. Kiểm tra lại rồi thử lại.')
+                Alert.alert(tr('Chưa lưu'), tr('Không cộng được vào lô. Kiểm tra lại rồi thử lại.'))
                 return
               }
               navigation.goBack()
@@ -324,7 +326,7 @@ export default function AddInventoryScreen() {
     })
     if (addError) {
       setIsSaving(false)
-      Alert.alert('Chưa lưu', addError)
+      Alert.alert(tr('Chưa lưu'), addError)
       return
     }
     if (lotBarcode.trim()) {
@@ -344,7 +346,7 @@ export default function AddInventoryScreen() {
 
       {/* Header có nút hủy quay lại màn trước */}
       <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: colors.text }]}>Thêm hàng</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Thêm hàng')}</Text>
         <TouchableOpacity
           style={[styles.cancelBtn, { backgroundColor: colors.card }]}
           onPress={() => {
@@ -355,7 +357,7 @@ export default function AddInventoryScreen() {
             }
           }}
         >
-          <Text style={[styles.cancelBtnText, { color: colors.sub }]}>Hủy</Text>
+          <Text style={[styles.cancelBtnText, { color: colors.sub }]}>{tr('Hủy')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -368,7 +370,7 @@ export default function AddInventoryScreen() {
         {/* Dropdown zone + tầng */}
         <View style={styles.zoneTierRow}>
           <View style={styles.zoneTierCol}>
-            <Text style={[styles.label, { color: colors.sub }]}>Chọn zone *</Text>
+            <Text style={[styles.label, { color: colors.sub }]}>{tr('Chọn zone *')}</Text>
             <Pressable
               style={[styles.selectBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
               onPress={() => {
@@ -377,7 +379,7 @@ export default function AddInventoryScreen() {
               }}
             >
               <Text style={{ color: selectedZone ? colors.text : colors.sub }}>
-                {selectedZone?.name ?? zoneName ?? 'Chọn zone'}
+                {selectedZone?.name ?? zoneName ?? tr('Chọn zone')}
               </Text>
             </Pressable>
             {showZoneOptions && (
@@ -393,7 +395,7 @@ export default function AddInventoryScreen() {
                   ]}
                   value={zoneSearch}
                   onChangeText={setZoneSearch}
-                  placeholder="Tìm zone..."
+                  placeholder={tr('Tìm zone...')}
                   placeholderTextColor={colors.sub}
                   autoFocus
                 />
@@ -425,7 +427,7 @@ export default function AddInventoryScreen() {
           </View>
 
           <View style={styles.zoneTierCol}>
-            <Text style={[styles.label, { color: colors.sub }]}>Chọn tầng *</Text>
+            <Text style={[styles.label, { color: colors.sub }]}>{tr('Chọn tầng *')}</Text>
             <Pressable
               style={[
                 styles.selectBtn,
@@ -438,7 +440,7 @@ export default function AddInventoryScreen() {
               }}
             >
               <Text style={{ color: selectedTier ? colors.text : colors.sub }}>
-                {selectedTier ? `Tầng ${selectedTier}` : 'Chọn tầng'}
+                {selectedTier ? tr('Tầng {selectedTier}', { selectedTier }) : tr('Chọn tầng')}
               </Text>
             </Pressable>
             {showTierOptions && selectedZone && availableTiers.length > 1 && (
@@ -452,7 +454,7 @@ export default function AddInventoryScreen() {
                       setShowTierOptions(false)
                     }}
                   >
-                    <Text style={{ color: colors.text }}>Tầng {tierNum}</Text>
+                    <Text style={{ color: colors.text }}>{tr('Tầng {tierNum}', { tierNum })}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -460,15 +462,15 @@ export default function AddInventoryScreen() {
           </View>
         </View>
 
-        <Text style={[styles.label, { color: colors.sub }]}>Tìm/chọn sản phẩm *</Text>
+        <Text style={[styles.label, { color: colors.sub }]}>{tr('Tìm/chọn sản phẩm *')}</Text>
         <Text style={[styles.searchNoteAbove, { color: colors.sub }]}>
-          Quét mã / tra tên sản phẩm trước để kiểm tra đã có chưa
+          {tr('Quét mã / tra tên sản phẩm trước để kiểm tra đã có chưa')}
         </Text>
         <View style={styles.searchRow}>
           <View style={styles.searchInputWrap}>
             <TextInput
               style={[styles.searchInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
-              placeholder="Gõ tên sản phẩm..."
+              placeholder={tr('Gõ tên sản phẩm...')}
               placeholderTextColor={colors.sub}
               value={searchQuery}
               onChangeText={(text) => {
@@ -499,7 +501,7 @@ export default function AddInventoryScreen() {
           </TouchableOpacity>
         </View>
         <Text style={[styles.searchHintMuted, { color: colors.sub }]}>
-          Hỏi anh/chị chủ xem hàng đã từng được nhập chưa để tránh tạo thừa tên cho cùng 1 sản phẩm
+          {tr('Hỏi anh/chị chủ xem hàng đã từng được nhập chưa để tránh tạo thừa tên cho cùng 1 sản phẩm')}
         </Text>
         {barcodeSearchWarning ? (
           <Text style={[styles.barcodeSearchWarning, { color: colors.statusWarning }]}>{barcodeSearchWarning}</Text>
@@ -552,18 +554,18 @@ export default function AddInventoryScreen() {
                 onPress={() => setShowCreateProduct(true)}
               >
                 <Text style={[styles.createInlineText, { color: colors.accent }]} numberOfLines={2}>
-                  {`+ Tạo mới '${searchQuery.trim()}'`}
+                  {tr('+ Tạo mới \'{v}\'', { v: searchQuery.trim() })}
                 </Text>
               </TouchableOpacity>
             )}
             {filteredProducts.length === 0 && (
               <View style={styles.emptyProductWrap}>
-                <Text style={[styles.emptyProductText, { color: colors.sub }]}>Không tìm thấy sản phẩm phù hợp.</Text>
+                <Text style={[styles.emptyProductText, { color: colors.sub }]}>{tr('Không tìm thấy sản phẩm phù hợp.')}</Text>
                 <TouchableOpacity
                   style={[styles.createBtn, { backgroundColor: colors.accent }]}
                   onPress={() => setShowCreateProduct((shown) => !shown)}
                 >
-                  <Text style={[styles.createBtnText, { color: colors.card }]}>Tạo sản phẩm mới</Text>
+                  <Text style={[styles.createBtnText, { color: colors.card }]}>{tr('Tạo sản phẩm mới')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -571,21 +573,21 @@ export default function AddInventoryScreen() {
         ) : (
           <View style={[styles.searchHintBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.searchHintText, { color: colors.sub }]}>
-              Nhập tên sản phẩm để hiện danh sách gợi ý.
+              {tr('Nhập tên sản phẩm để hiện danh sách gợi ý.')}
             </Text>
           </View>
         )}
 
         {selectedProduct && !showCreateProduct && selectedCategoryReadonly && (
           <View style={[styles.readonlyBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.label, { color: colors.sub, marginBottom: 4 }]}>Phân loại</Text>
+            <Text style={[styles.label, { color: colors.sub, marginBottom: 4 }]}>{tr('Phân loại')}</Text>
             <Text style={[styles.readonlyText, { color: colors.text }]}>{selectedCategoryReadonly}</Text>
           </View>
         )}
 
         {selectedProduct && (
           <>
-            <Text style={[styles.label, { color: colors.sub }]}>Barcode lô hàng</Text>
+            <Text style={[styles.label, { color: colors.sub }]}>{tr('Barcode lô hàng')}</Text>
             <View style={styles.barcodeRow}>
               <TextInput
                 style={[
@@ -594,7 +596,7 @@ export default function AddInventoryScreen() {
                 ]}
                 value={lotBarcode}
                 onChangeText={setLotBarcode}
-                placeholder="Chưa có mã vạch"
+                placeholder={tr('Chưa có mã vạch')}
                 placeholderTextColor={colors.sub}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -621,7 +623,7 @@ export default function AddInventoryScreen() {
           <View style={[styles.createWrap, { borderColor: colors.border, backgroundColor: colors.card }]}>
             <ProductCreateForm
               initialName={searchQuery.trim()}
-              saveLabel="Tạo và chọn sản phẩm"
+              saveLabel={tr('Tạo và chọn sản phẩm')}
               onCancel={() => setShowCreateProduct(false)}
               onCreated={(product) => {
                 setSelectedProduct(product)
@@ -632,7 +634,7 @@ export default function AddInventoryScreen() {
           </View>
         )}
 
-        <Text style={[styles.label, { color: colors.sub }]}>Số {qtyUnit} *</Text>
+        <Text style={[styles.label, { color: colors.sub }]}>{tr('Số {qtyUnit} *', { qtyUnit })}</Text>
         <TextInput
           style={[styles.input, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
           keyboardType="numeric"
@@ -642,14 +644,14 @@ export default function AddInventoryScreen() {
           maxLength={6}
         />
 
-        <Text style={[styles.label, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)</Text>
+        <Text style={[styles.label, { color: colors.sub }]}>{tr('Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)')}</Text>
         <ExpiryDateField
           inputStyle={[styles.input, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
           value={expiryDisplay}
           onChangeText={setExpiryDisplay}
         />
 
-        <Text style={[styles.label, { color: colors.sub }]}>Ghi chú lô hàng</Text>
+        <Text style={[styles.label, { color: colors.sub }]}>{tr('Ghi chú lô hàng')}</Text>
         <TextInput
           style={[
             styles.input,
@@ -673,7 +675,7 @@ export default function AddInventoryScreen() {
         onPress={handleSaveInventory}
         disabled={isSaving}
       >
-        <Text style={[styles.saveBtnText, { color: colors.card }]}>{isSaving ? 'Đang lưu...' : 'Lưu'}</Text>
+        <Text style={[styles.saveBtnText, { color: colors.card }]}>{isSaving ? tr('Đang lưu...') : tr('Lưu')}</Text>
       </TouchableOpacity>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -6,6 +6,7 @@ import { useThemeStore } from '../stores/themeStore'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
 import { OrderListStatus, PickingListStatus } from '../types'
+import { locale, tr, useLang } from '../utils/i18n'
 
 type ListTab = 'orders' | 'picking'
 
@@ -15,18 +16,19 @@ const TTL_PICKING_LIST = 'pickingList'
 const FOCUS_FETCH_TTL_MS = 30_000
 
 function orderStatusLabel(status: OrderListStatus): string {
-  if (status === 'confirmed') return 'Đã confirm'
-  if (status === 'placed') return 'Đã đặt hàng'
-  return 'Đang soạn'
+  if (status === 'confirmed') return tr('Đã confirm')
+  if (status === 'placed') return tr('Đã đặt hàng')
+  return tr('Đang soạn')
 }
 
 function pickingStatusLabel(status: PickingListStatus): string {
-  if (status === 'in_progress') return 'Đang lấy'
-  if (status === 'completed') return 'Hoàn thành'
-  return 'Đang soạn'
+  if (status === 'in_progress') return tr('Đang lấy')
+  if (status === 'completed') return tr('Hoàn thành')
+  return tr('Đang soạn')
 }
 
 export default function OrderListScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
@@ -84,9 +86,9 @@ export default function OrderListScreen() {
 
   async function handleCreateList() {
     if (isReadOnly) return
-    const created = await createOrderList(`List ${new Date().toLocaleDateString('vi-VN')}`)
+    const created = await createOrderList(`List ${new Date().toLocaleDateString(locale())}`)
     if (!created) {
-      Alert.alert('Lỗi', 'Không tạo được list mới.')
+      Alert.alert(tr('Lỗi'), tr('Không tạo được list mới.'))
       return
     }
     navigation.navigate('OrderDetail', { orderListId: created.id })
@@ -94,10 +96,10 @@ export default function OrderListScreen() {
 
   async function handleCreatePicking() {
     if (isReadOnly) return
-    const title = `Đơn lấy hàng ${new Date().toLocaleDateString('vi-VN')}`
+    const title = tr('Đơn lấy hàng {v}', { v: new Date().toLocaleDateString(locale()) })
     const created = await createPickingList(title)
     if (!created) {
-      Alert.alert('Lỗi', 'Không tạo được đơn lấy hàng.')
+      Alert.alert(tr('Lỗi'), tr('Không tạo được đơn lấy hàng.'))
       return
     }
     navigation.navigate('PickingDetail', { pickingListId: created.id })
@@ -105,7 +107,7 @@ export default function OrderListScreen() {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-      <Text style={[styles.title, { color: colors.text }]}>🧾 Đặt hàng / Lấy hàng</Text>
+      <Text style={[styles.title, { color: colors.text }]}>{tr('🧾 Đặt hàng / Lấy hàng')}</Text>
 
       <View style={[styles.tabRow, { borderBottomColor: colors.border }]}>
         <TouchableOpacity
@@ -124,7 +126,7 @@ export default function OrderListScreen() {
               },
             ]}
           >
-            Lấy hàng
+            {tr('Lấy hàng')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -143,7 +145,7 @@ export default function OrderListScreen() {
               },
             ]}
           >
-            Đặt hàng
+            {tr('Đặt hàng')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -155,13 +157,13 @@ export default function OrderListScreen() {
               style={[styles.createBtn, { backgroundColor: colors.accent }]}
               onPress={handleCreateList}
             >
-              <Text style={[styles.createBtnText, { color: colors.card }]}>+ Tạo list mới</Text>
+              <Text style={[styles.createBtnText, { color: colors.card }]}>{tr('+ Tạo list mới')}</Text>
             </TouchableOpacity>
           ) : null}
 
           {orderLists.length === 0 ? (
             <View style={styles.emptyWrap}>
-              <Text style={{ color: colors.sub }}>Chưa có list đặt hàng.</Text>
+              <Text style={{ color: colors.sub }}>{tr('Chưa có list đặt hàng.')}</Text>
             </View>
           ) : (
             <ScrollView contentContainerStyle={styles.list}>
@@ -178,13 +180,13 @@ export default function OrderListScreen() {
                       {list.title}
                     </Text>
                     <Text style={[styles.cardSub, { color: colors.sub }]}>
-                      Ngày tạo: {new Date(list.created_at).toLocaleDateString('vi-VN')}
+                      {tr('Ngày tạo: {v}', { v: new Date(list.created_at).toLocaleDateString(locale()) })}
                     </Text>
                     <Text style={[styles.cardSub, { color: colors.sub }]}>
-                      Số sản phẩm: {itemsCount}
+                      {tr('Số sản phẩm: {itemsCount}', { itemsCount })}
                     </Text>
                     <Text style={[styles.status, { color: colors.text }]}>
-                      Trạng thái: {orderStatusLabel(list.status)}
+                      {tr('Trạng thái: {v}', { v: orderStatusLabel(list.status) })}
                     </Text>
                   </TouchableOpacity>
                 )
@@ -200,14 +202,14 @@ export default function OrderListScreen() {
               onPress={() => void handleCreatePicking()}
             >
               <Text style={[styles.createBtnText, { color: colors.card }]}>
-                + Tạo đơn lấy hàng
+                {tr('+ Tạo đơn lấy hàng')}
               </Text>
             </TouchableOpacity>
           ) : null}
 
           {pickingLists.length === 0 ? (
             <View style={styles.emptyWrap}>
-              <Text style={{ color: colors.sub }}>Chưa có đơn lấy hàng.</Text>
+              <Text style={{ color: colors.sub }}>{tr('Chưa có đơn lấy hàng.')}</Text>
             </View>
           ) : (
             <ScrollView contentContainerStyle={styles.list}>
@@ -228,13 +230,13 @@ export default function OrderListScreen() {
                       {list.title}
                     </Text>
                     <Text style={[styles.cardSub, { color: colors.sub }]}>
-                      Ngày tạo: {new Date(list.created_at).toLocaleDateString('vi-VN')}
+                      {tr('Ngày tạo: {v}', { v: new Date(list.created_at).toLocaleDateString(locale()) })}
                     </Text>
                     <Text style={[styles.cardSub, { color: colors.sub }]}>
-                      Số lô: {itemsCount}
+                      {tr('Số lô: {itemsCount}', { itemsCount })}
                     </Text>
                     <Text style={[styles.status, { color: colors.text }]}>
-                      Trạng thái: {pickingStatusLabel(list.status)}
+                      {tr('Trạng thái: {v}', { v: pickingStatusLabel(list.status) })}
                     </Text>
                   </TouchableOpacity>
                 )

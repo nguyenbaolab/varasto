@@ -20,9 +20,11 @@ import {
   bootstrapExpiryNotifications,
   type AppSettings,
 } from '../lib/notifications'
+import { tr, useLang } from '../utils/i18n'
 
 /** F35: expiry notification settings. */
 export default function ExpiryAlertScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const isAdmin = useIsAdmin()
@@ -48,7 +50,7 @@ export default function ExpiryAlertScreen() {
       if (error) {
         if (__DEV__) console.error('[ExpiryAlert] fetch app_settings:', error)
         lastFetchRef.current = 0
-        Alert.alert('Lỗi', 'Không tải được cài đặt thông báo.')
+        Alert.alert(tr('Lỗi'), tr('Không tải được cài đặt thông báo.'))
       } else if (data) {
         const row = data as AppSettings
         setSettings(row)
@@ -86,7 +88,7 @@ export default function ExpiryAlertScreen() {
 
       if (error || !data) {
         if (__DEV__) console.error('[ExpiryAlert] update app_settings:', error)
-        Alert.alert('Lỗi', 'Không lưu được cài đặt. Kiểm tra quyền quản lý.')
+        Alert.alert(tr('Lỗi'), tr('Không lưu được cài đặt. Kiểm tra quyền quản lý.'))
         return
       }
 
@@ -119,7 +121,7 @@ export default function ExpiryAlertScreen() {
       m < 0 ||
       m > 59
     ) {
-      Alert.alert('Giờ không hợp lệ', 'Nhập giờ 00–23 và phút 00–59.')
+      Alert.alert(tr('Giờ không hợp lệ'), tr('Nhập giờ 00–23 và phút 00–59.'))
       const [oh, om] = (settings.notification_time || '11:00').split(':')
       setHourDraft(oh?.padStart(2, '0') ?? '11')
       setMinuteDraft(om?.padStart(2, '0') ?? '00')
@@ -134,13 +136,7 @@ export default function ExpiryAlertScreen() {
   const listHeader = (
     <>
       <Text style={[styles.note, { color: colors.sub }]}>
-        {`Thông báo tự động về hàng hết hạn:
-• Mỗi ngày một thông báo: quá hạn, hết hạn hôm nay, sắp hết hạn
-• Thứ Hai: thêm số lô hết hạn trong 7 ngày tới
-• Ngày 1: thêm số lô hết hạn trong tháng
-Không còn lô nào cần nhắc thì không báo.
-
-Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app gần nhất.`}
+        {tr('Thông báo tự động về hàng hết hạn:\n• Mỗi ngày một thông báo: quá hạn, hết hạn hôm nay, sắp hết hạn\n• Thứ Hai: thêm số lô hết hạn trong 7 ngày tới\n• Ngày 1: thêm số lô hết hạn trong tháng\nKhông còn lô nào cần nhắc thì không báo.\n\nLịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app gần nhất.')}
       </Text>
 
       <View
@@ -151,11 +147,11 @@ Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app
       >
         <View style={styles.rowLabel}>
           <Text style={[styles.label, { color: colors.text }]}>
-            Bật thông báo hết hạn
+            {tr('Bật thông báo hết hạn')}
           </Text>
           {!isAdmin ? (
             <Text style={[styles.hint, { color: colors.sub }]}>
-              (Chỉ quản lý thay đổi)
+              {tr('(Chỉ quản lý thay đổi)')}
             </Text>
           ) : null}
         </View>
@@ -175,11 +171,11 @@ Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app
         ]}
       >
         <Text style={[styles.label, { color: colors.text }]}>
-          Giờ thông báo hàng ngày
+          {tr('Giờ thông báo hàng ngày')}
         </Text>
         {!isAdmin ? (
           <Text style={[styles.hint, { color: colors.sub }]}>
-            (Chỉ quản lý thay đổi)
+            {tr('(Chỉ quản lý thay đổi)')}
           </Text>
         ) : null}
         <View style={styles.timeRow}>
@@ -229,14 +225,14 @@ Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app
               disabled={saving}
             >
               <Text style={{ color: colors.card, fontWeight: '700' }}>
-                Lưu giờ
+                {tr('Lưu giờ')}
               </Text>
             </TouchableOpacity>
           ) : null}
         </View>
       </View>
 
-      <Text style={[styles.note, { color: colors.sub }]}>Danh sách hàng hết hạn nằm ở tab «Hôm nay».</Text>
+      <Text style={[styles.note, { color: colors.sub }]}>{tr('Danh sách hàng hết hạn nằm ở tab «Hôm nay».')}</Text>
     </>
   )
 
@@ -244,13 +240,13 @@ Lịch nhắc được đặt cho 30 ngày tới từ dữ liệu lần mở app
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          ⏰ Thông báo hết hạn
+          {tr('⏰ Thông báo hết hạn')}
         </Text>
         <TouchableOpacity
           style={[styles.backBtn, { backgroundColor: colors.card }]}
           onPress={() => navigation.goBack()}
         >
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </View>
 

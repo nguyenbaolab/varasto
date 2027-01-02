@@ -27,6 +27,7 @@ import {
 } from '../utils/statusUtils'
 import { normalizeText } from '../utils/textUtils'
 import { LotEditFields, useLotEditor } from './LotEditor'
+import { tr, useLang } from '../utils/i18n'
 
 type ZoneDetailSheetProps = {
   visible: boolean
@@ -64,6 +65,7 @@ export default function ZoneDetailSheet({
   scannedLotBarcodeAt,
   scrollToProductId,
 }: ZoneDetailSheetProps) {
+  const lang = useLang()
   const { colors } = useThemeStore()
   const { expiryWarningEnabled, lowStockWarningEnabled } = useWarningStore()
   const canWrite = useCanWrite()
@@ -177,7 +179,7 @@ export default function ZoneDetailSheet({
       } else {
         map.set(productId, {
           productId,
-          productName: entry.product?.name ?? 'Sản phẩm không xác định',
+          productName: entry.product?.name ?? tr('Sản phẩm không xác định'),
           totalBoxes: entry.quantity_boxes,
           lots: [entry],
         })
@@ -195,7 +197,7 @@ export default function ZoneDetailSheet({
     })
 
     return groups.sort((a, b) => a.productName.localeCompare(b.productName))
-  }, [currentTierEntries])
+  }, [currentTierEntries, lang])
 
   const currentSearchQuery = normalizeText((tierSearchQueries[selectedTier] ?? '').trim())
   const filteredGroupedProducts = useMemo(() => {
@@ -219,10 +221,10 @@ export default function ZoneDetailSheet({
     if (isReadOnly) return
     // KI-058: chỉ cho xóa khi hết hàng
     if (entry.quantity_boxes > 0) return
-    Alert.alert('Xóa lô hàng', 'Xóa lô hàng này?', [
-      { text: 'Huỷ', style: 'cancel' },
+    Alert.alert(tr('Xóa lô hàng'), tr('Xóa lô hàng này?'), [
+      { text: tr('Huỷ'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: async () => {
           await deleteInventoryEntry(entry.id)
@@ -237,7 +239,7 @@ export default function ZoneDetailSheet({
     if (isReadOnly) return
     const locationId = selectedLocationId ?? zone?.location_id
     if (!locationId) {
-      Alert.alert('Thiếu thông tin', 'Không xác định được kho hiện tại.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Không xác định được kho hiện tại.'))
       return
     }
     // F8: map fullscreen chọn zone đích
@@ -367,7 +369,7 @@ export default function ZoneDetailSheet({
               {zone?.name ?? 'Zone'}
             </Text>
             <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.bg }]} onPress={onClose}>
-              <Text style={[styles.closeBtnText, { color: colors.sub }]}>Đóng</Text>
+              <Text style={[styles.closeBtnText, { color: colors.sub }]}>{tr('Đóng')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -388,7 +390,7 @@ export default function ZoneDetailSheet({
                     onPress={() => setSelectedTier(tier)}
                   >
                     <Text style={[styles.tabText, { color: isActive ? colors.card : colors.sub }]}>
-                      Tầng {tier}
+                      {tr('Tầng {tier}', { tier })}
                     </Text>
                   </TouchableOpacity>
                 )
@@ -401,7 +403,7 @@ export default function ZoneDetailSheet({
               style={[styles.searchInput, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
               value={tierSearchQueries[selectedTier] ?? ''}
               onChangeText={(text) => setTierSearchQueries((prev) => ({ ...prev, [selectedTier]: text }))}
-              placeholder="Tìm sản phẩm trong tầng..."
+              placeholder={tr('Tìm sản phẩm trong tầng...')}
               placeholderTextColor={colors.sub}
               maxLength={100}
             />
@@ -412,13 +414,13 @@ export default function ZoneDetailSheet({
               <ActivityIndicator color={colors.accent} style={styles.loading} />
             ) : currentTierEntries.length === 0 ? (
               <View style={styles.emptyWrap}>
-                <Text style={[styles.emptyText, { color: colors.sub }]}>Chưa có hàng trong zone này</Text>
+                <Text style={[styles.emptyText, { color: colors.sub }]}>{tr('Chưa có hàng trong zone này')}</Text>
                 {canWrite ? (
                   <TouchableOpacity
                     style={[styles.emptyAddBtn, { backgroundColor: colors.accent }]}
                     onPress={handlePressAddInventory}
                   >
-                    <Text style={[styles.emptyAddBtnText, { color: colors.card }]}>Thêm hàng</Text>
+                    <Text style={[styles.emptyAddBtnText, { color: colors.card }]}>{tr('Thêm hàng')}</Text>
                   </TouchableOpacity>
                 ) : null}
               </View>
@@ -430,7 +432,7 @@ export default function ZoneDetailSheet({
               >
                 {filteredGroupedProducts.length === 0 ? (
                   <View style={styles.emptyWrap}>
-                    <Text style={[styles.emptyText, { color: colors.sub }]}>Không tìm thấy sản phẩm phù hợp</Text>
+                    <Text style={[styles.emptyText, { color: colors.sub }]}>{tr('Không tìm thấy sản phẩm phù hợp')}</Text>
                   </View>
                 ) : filteredGroupedProducts.map((group) => {
                   const worstLot = [...stockedOrAll(group.lots)].sort(
@@ -503,7 +505,7 @@ export default function ZoneDetailSheet({
                               </Text>
                             </TouchableOpacity>
                           )}
-                          <Text style={[styles.itemQty, { color: colors.sub }]}>{group.totalBoxes} {qtyUnit}</Text>
+                          <Text style={[styles.itemQty, { color: colors.sub }]}>{group.totalBoxes} {getQtyUnit(group.totalBoxes)}</Text>
                         </View>
                         <View style={[styles.expiryDot, { backgroundColor: worstColor }]} />
                       </View>
@@ -528,8 +530,8 @@ export default function ZoneDetailSheet({
                                 disabled={isReadOnly}
                               >
                                 <View style={styles.lotInfo}>
-                                  <Text style={[styles.lotText, { color: colors.text }]}>{lot.quantity_boxes} {qtyUnit}</Text>
-                                  <Text style={[styles.lotSubText, { color: colors.sub }]}>Hạn: {lotExpiry}</Text>
+                                  <Text style={[styles.lotText, { color: colors.text }]}>{lot.quantity_boxes} {getQtyUnit(lot.quantity_boxes)}</Text>
+                                  <Text style={[styles.lotSubText, { color: colors.sub }]}>{tr('Hạn: {lotExpiry}', { lotExpiry })}</Text>
                                   {!!lot.barcode && <Text style={[styles.lotSubText, { color: colors.sub }]}>Barcode: {lot.barcode}</Text>}
                                 </View>
                                 <View style={styles.lotRight}>
@@ -592,7 +594,7 @@ export default function ZoneDetailSheet({
 
           {canWrite ? (
             <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.accent }]} onPress={handlePressAddInventory}>
-              <Text style={[styles.addBtnText, { color: colors.card }]}>Thêm hàng</Text>
+              <Text style={[styles.addBtnText, { color: colors.card }]}>{tr('Thêm hàng')}</Text>
             </TouchableOpacity>
           ) : null}
         </KeyboardAvoidingView>

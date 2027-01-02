@@ -53,6 +53,7 @@ import {
   zoneTypes,
   type LowStockCard,
 } from '../utils/todayData'
+import { tr, useLang } from '../utils/i18n'
 
 const TTL_TODAY = 'todayScreen'
 const FOCUS_FETCH_TTL_MS = 30_000
@@ -70,19 +71,20 @@ export type TodayRouteParams = {
   filterZoneId?: string | null
 }
 
-const SECTION_LABELS: [ExpirySectionKey, string][] = [
-  ['expired', 'Quá hạn'],
-  ['today', 'Hết hạn hôm nay'],
-  ['day1', '1 ngày tới'],
-  ['day2', '2 ngày tới'],
-  ['day3', '3 ngày tới'],
-  ['week', 'Tuần này (4–7 ngày tới)'],
-  ['month', 'Tháng này (còn lại)'],
-  ['later', 'Sắp hết hạn sau tháng này'],
+const sectionLabels = (): [ExpirySectionKey, string][] => [
+  ['expired', tr('Quá hạn')],
+  ['today', tr('Hết hạn hôm nay')],
+  ['day1', tr('1 ngày tới')],
+  ['day2', tr('2 ngày tới')],
+  ['day3', tr('3 ngày tới')],
+  ['week', tr('Tuần này (4–7 ngày tới)')],
+  ['month', tr('Tháng này (còn lại)')],
+  ['later', tr('Sắp hết hạn sau tháng này')],
 ]
 
 /** The first tab: what needs doing today. */
 export default function TodayScreen() {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const route = useRoute()
   const params = (route.params as TodayRouteParams | undefined) ?? {}
@@ -250,16 +252,16 @@ export default function TodayScreen() {
 
     let grouped: [string, string, TodayLot[]][]
     if (dateRangeActive) {
-      grouped = [['range', 'Trong khoảng ngày', visible]]
+      grouped = [['range', tr('Trong khoảng ngày'), visible]]
     } else {
       const bySection = buildExpirySections(visible, today)
-      grouped = SECTION_LABELS.map(([key, label]) => [key, label, bySection[key] as TodayLot[]])
+      grouped = sectionLabels().map(([key, label]) => [key, label, bySection[key] as TodayLot[]])
     }
     const result: TodaySection[] = grouped
       .filter(([, , sectionLots]) => sectionLots.length > 0)
       .map(([key, label, sectionLots]) => ({ key, label, lots: sectionLots, collapsed: !!collapsed[key] }))
     return { sections: result, hiddenCount: hidden }
-  }, [lots, expiryFilters, dateRangeActive, dateFrom, dateTo, snoozes, today, collapsed])
+  }, [lots, expiryFilters, dateRangeActive, dateFrom, dateTo, snoozes, today, collapsed, lang])
 
   // ── Discounted ──
   const discountedItems = useMemo(() => {
@@ -331,8 +333,8 @@ export default function TodayScreen() {
     suggestion: DiscountTarget['suggestion'],
   ) {
     const zone = allZones.find((z) => z.id === entry.zone_id)
-    const unit = qtyUnitForLocationType(typeByZone.get(entry.zone_id) ?? 'warehouse')
-    const expiry = entry.expiry_date ? ` · Hạn ${isoExpiryToDisplay(entry.expiry_date)}` : ''
+    const unit = qtyUnitForLocationType(typeByZone.get(entry.zone_id) ?? 'warehouse', entry.quantity_boxes)
+    const expiry = entry.expiry_date ? tr(' · Hạn {v}', { v: isoExpiryToDisplay(entry.expiry_date) }) : ''
     setDiscountTarget({
       lotId: entry.id,
       productName,
@@ -350,7 +352,7 @@ export default function TodayScreen() {
       setWriteOffTarget({
         lotId: lot.entryId,
         productName: lot.productName,
-        detail: `${lot.locationName} · ${lot.zoneName} · Tầng ${lot.tier} · Hạn ${isoExpiryToDisplay(lot.expiryDate)}`,
+        detail: tr('{locationName} · {zoneName} · Tầng {tier} · Hạn {v}', { locationName: lot.locationName, zoneName: lot.zoneName, tier: lot.tier, v: isoExpiryToDisplay(lot.expiryDate) }),
         unit,
         zoneId: lot.entry.zone_id,
         quantity: lot.entry.quantity_boxes,
@@ -375,11 +377,11 @@ export default function TodayScreen() {
       .getState()
       .addProductToOrderList(list.id, card.productId, card.productName)
     if (result === 'added') {
-      Alert.alert('Đã thêm', `«${card.productName}» (1 thùng) đã vào «${list.title}». Sửa số lượng ở Lấy hàng → Đặt hàng.`)
+      Alert.alert(tr('Đã thêm'), tr('«{productName}» (1 thùng) đã vào «{title}». Sửa số lượng ở Lấy hàng → Đặt hàng.', { productName: card.productName, title: list.title }))
     } else if (result === 'exists') {
-      Alert.alert('Đã có sẵn', `«${card.productName}» đã có trong «${list.title}».`)
+      Alert.alert(tr('Đã có sẵn'), tr('«{productName}» đã có trong «{title}».', { productName: card.productName, title: list.title }))
     } else {
-      Alert.alert('Lỗi', 'Không thêm được vào danh sách nhập. Thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không thêm được vào danh sách nhập. Thử lại.'))
     }
   }
 
@@ -387,7 +389,7 @@ export default function TodayScreen() {
   async function addToPurchaseList(card: LowStockCard) {
     const lists = await useWarehouseStore.getState().openDraftOrderLists()
     if (!lists) {
-      Alert.alert('Lỗi', 'Không mở được danh sách nhập. Thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không mở được danh sách nhập. Thử lại.'))
       return
     }
     if (lists.length > 1) {
@@ -400,7 +402,7 @@ export default function TodayScreen() {
   /** One add at a time per product; a tap while it runs does nothing. */
   function addOnce(productId: string, task: () => Promise<void>) {
     void runExclusive(addingRef.current, productId, task, setAddingIds).catch(() => {
-      Alert.alert('Lỗi', 'Không thêm được vào danh sách nhập. Thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không thêm được vào danh sách nhập. Thử lại.'))
     })
   }
 
@@ -421,7 +423,7 @@ export default function TodayScreen() {
   function toggleDateRange() {
     if (dateRangeActive) setDateRangeActive(false)
     else if (commitDates()) setDateRangeActive(true)
-    else Alert.alert('Ngày không hợp lệ', 'Vui lòng nhập Từ và Đến theo định dạng DD/MM/YYYY.')
+    else Alert.alert(tr('Ngày không hợp lệ'), tr('Vui lòng nhập Từ và Đến theo định dạng DD/MM/YYYY.'))
   }
 
   /** A lot's own code first, then the product's codes. */
@@ -435,16 +437,16 @@ export default function TodayScreen() {
       ? entry.product?.name ?? productById.get(entry.product_id)?.name
       : (await store.lookupProductByBarcode(code))?.product?.name
     if (name) setSearchQuery(name)
-    else Alert.alert('Không tìm thấy', 'Không có lô nào với mã vạch này trong phạm vi kho đang lọc.')
+    else Alert.alert(tr('Không tìm thấy'), tr('Không có lô nào với mã vạch này trong phạm vi kho đang lọc.'))
   }
 
   const emptyText = (enabled: boolean, off: string, none: string) =>
-    query ? 'Không có sản phẩm phù hợp.' : enabled ? none : off
+    query ? tr('Không có sản phẩm phù hợp.') : enabled ? none : off
 
   const segments: { key: Segment; label: string; count: number }[] = [
-    { key: 'expiry', label: 'Hạn sử dụng', count: expiryCounts.expired + expiryCounts.today + expiryCounts.soon },
-    { key: 'discounted', label: 'Đang giảm giá', count: discountedItems.length },
-    { key: 'lowStock', label: 'Sắp hết hàng', count: lowCards.length },
+    { key: 'expiry', label: tr('Hạn sử dụng'), count: expiryCounts.expired + expiryCounts.today + expiryCounts.soon },
+    { key: 'discounted', label: tr('Đang giảm giá'), count: discountedItems.length },
+    { key: 'lowStock', label: tr('Sắp hết hàng'), count: lowCards.length },
   ]
 
   return (
@@ -455,7 +457,7 @@ export default function TodayScreen() {
             <Text style={{ color: colors.sub }}>←</Text>
           </TouchableOpacity>
         ) : null}
-        <Text style={[styles.title, { color: colors.text }]}>Hôm nay</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Hôm nay')}</Text>
         <TouchableOpacity
           style={[styles.filterBtn, { backgroundColor: colors.card, borderColor: hasFilter ? colors.accent : colors.border }]}
           onPress={() => setFilterModalOpen(true)}
@@ -472,7 +474,7 @@ export default function TodayScreen() {
             style={[styles.search, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Tìm sản phẩm theo tên..."
+            placeholder={tr('Tìm sản phẩm theo tên...')}
             placeholderTextColor={colors.sub}
             maxLength={100}
           />
@@ -484,7 +486,7 @@ export default function TodayScreen() {
         </View>
         <TouchableOpacity
           style={[styles.scanBtn, { backgroundColor: colors.accent }]}
-          accessibilityLabel="Quét mã vạch"
+          accessibilityLabel={tr('Quét mã vạch')}
           onPress={() =>
             navigation.navigate('BarcodeScanner', {
               mode: 'search',
@@ -535,8 +537,8 @@ export default function TodayScreen() {
             onShowHidden={() => void clearSnoozes()}
             emptyText={emptyText(
               expiryWarningEnabled,
-              'Cảnh báo hết hạn đã tắt. Bật lại trong Cài đặt.',
-              'Không có sản phẩm sắp hết hạn / hết hạn.',
+              tr('Cảnh báo hết hạn đã tắt. Bật lại trong Cài đặt.'),
+              tr('Không có sản phẩm sắp hết hạn / hết hạn.'),
             )}
             canWrite={canWrite}
             canWriteOff={canWriteOff}
@@ -549,7 +551,7 @@ export default function TodayScreen() {
           <DiscountedPanel
             items={discountedItems}
             filterLabel={hasFilter ? filterSummary : null}
-            emptyText={query ? 'Không có sản phẩm phù hợp.' : 'Không có hàng giảm giá nào.'}
+            emptyText={query ? tr('Không có sản phẩm phù hợp.') : tr('Không có hàng giảm giá nào.')}
             canWrite={canWrite}
             deeperPercent={deeperPercent}
             onEdit={({ entry, product }) => openDiscount(entry, product.name, suggestionFor(entry))}
@@ -564,8 +566,8 @@ export default function TodayScreen() {
             onToggleFilter={(key) => setLowFilters((f) => ({ ...f, [key]: !f[key] }))}
             emptyText={emptyText(
               lowStockWarningEnabled,
-              'Cảnh báo hết hàng đã tắt. Bật lại trong Cài đặt.',
-              'Không có sản phẩm sắp hết hàng.',
+              tr('Cảnh báo hết hàng đã tắt. Bật lại trong Cài đặt.'),
+              tr('Không có sản phẩm sắp hết hàng.'),
             )}
             canWrite={canWrite}
             onOpenProduct={openProduct}
@@ -604,7 +606,7 @@ export default function TodayScreen() {
       <Modal visible={!!listChoice} transparent animationType="fade" onRequestClose={() => setListChoice(null)}>
         <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={() => setListChoice(null)}>
           <View style={[styles.choice, { backgroundColor: colors.card }]}>
-            <Text style={[styles.choiceTitle, { color: colors.text }]}>Thêm vào danh sách nào?</Text>
+            <Text style={[styles.choiceTitle, { color: colors.text }]}>{tr('Thêm vào danh sách nào?')}</Text>
             {listChoice?.lists.map((list) => (
               <TouchableOpacity
                 key={list.id}

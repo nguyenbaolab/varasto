@@ -21,6 +21,7 @@ import { supabase } from '../lib/supabase'
 import { fetchAllRows } from '../utils/fetchAllRows'
 import { Location } from '../types'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
+import { tr, useLang } from '../utils/i18n'
 
 const DEFAULT_GRID = 6
 
@@ -74,6 +75,7 @@ async function buildSkuCountByLocation(locationsList: Location[]): Promise<Map<s
 }
 
 export default function LocationManagementScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const { colors } = useThemeStore()
@@ -156,7 +158,7 @@ export default function LocationManagementScreen() {
 
   useEffect(() => {
     if (isReadOnly) {
-      Alert.alert('Bạn không có quyền thực hiện thao tác này')
+      Alert.alert(tr('Bạn không có quyền thực hiện thao tác này'))
       navigation.goBack()
     }
   }, [isReadOnly, navigation])
@@ -176,20 +178,20 @@ export default function LocationManagementScreen() {
 
   async function handleCreateSave() {
     if (!newName.trim()) {
-      Alert.alert('Thiếu thông tin', 'Tên kho không được để trống.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Tên kho không được để trống.'))
       return
     }
     const rows = Number(newRows)
     const cols = Number(newCols)
     if (!Number.isFinite(rows) || rows < 1 || !Number.isFinite(cols) || cols < 1) {
-      Alert.alert('Lưới không hợp lệ', 'Số hàng và số cột phải là số ≥ 1.')
+      Alert.alert(tr('Lưới không hợp lệ'), tr('Số hàng và số cột phải là số ≥ 1.'))
       return
     }
     setSaving(true)
     try {
       const { error } = await addLocation(newName.trim(), rows, cols)
       if (error) {
-        Alert.alert('Không tạo được', error)
+        Alert.alert(tr('Không tạo được'), error)
         return
       }
       await refetchAllLocations()
@@ -205,13 +207,13 @@ export default function LocationManagementScreen() {
   async function handleEditSave() {
     if (!editing) return
     if (!editName.trim()) {
-      Alert.alert('Thiếu thông tin', 'Tên kho không được để trống.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Tên kho không được để trống.'))
       return
     }
     const rows = Number(editRows)
     const cols = Number(editCols)
     if (!Number.isFinite(rows) || rows < 1 || !Number.isFinite(cols) || cols < 1) {
-      Alert.alert('Lưới không hợp lệ', 'Số hàng và số cột phải là số ≥ 1.')
+      Alert.alert(tr('Lưới không hợp lệ'), tr('Số hàng và số cột phải là số ≥ 1.'))
       return
     }
     setEditSaving(true)
@@ -222,7 +224,7 @@ export default function LocationManagementScreen() {
         grid_cols: cols,
       })
       if (error) {
-        Alert.alert('Không cập nhật được', error)
+        Alert.alert(tr('Không cập nhật được'), error)
         return
       }
       await refetchAllLocations()
@@ -233,17 +235,15 @@ export default function LocationManagementScreen() {
   }
 
   function confirmDelete(loc: Location) {
-    Alert.alert('Xóa kho', `Xóa kho "${loc.name}"? Không thể hoàn tác.`, [
-      { text: 'Hủy', style: 'cancel' },
+    Alert.alert(tr('Xóa kho'), tr('Xóa kho "{name}"? Không thể hoàn tác.', { name: loc.name }), [
+      { text: tr('Hủy'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: async () => {
-          const { error } = await deleteLocation(loc.id)
+          const { error, stockBlocked } = await deleteLocation(loc.id)
           if (error) {
-            const stockBlocked =
-              error.includes('lô hàng') || error.includes('Còn') || error.includes('còn')
-            Alert.alert('Không xóa được', stockBlocked ? 'Kho còn hàng, không thể xóa.' : error)
+            Alert.alert(tr('Không xóa được'), stockBlocked ? tr('Kho còn hàng, không thể xóa.') : error)
           } else {
             await refetchAllLocations()
           }
@@ -255,18 +255,18 @@ export default function LocationManagementScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Quản lý kho</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Quản lý kho')}</Text>
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.card }]} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </View>
 
       <View style={styles.modeRow}>
         {(
           [
-            { value: 'all' as const, label: 'Tất cả' },
-            { value: 'warehouse' as const, label: 'Kho' },
-            { value: 'market' as const, label: 'Siêu thị' },
+            { value: 'all' as const, label: tr('Tất cả') },
+            { value: 'warehouse' as const, label: tr('Kho') },
+            { value: 'market' as const, label: tr('Siêu thị') },
           ] as const
         ).map((opt) => {
           const active = viewMode === opt.value
@@ -307,7 +307,7 @@ export default function LocationManagementScreen() {
             const gr = loc.grid_rows ?? DEFAULT_GRID
             const gc = loc.grid_cols ?? DEFAULT_GRID
             const sku = skuCounts.get(loc.id) ?? 0
-            const typeLabel = loc.type === 'market' ? 'Siêu thị' : 'Kho'
+            const typeLabel = loc.type === 'market' ? tr('Siêu thị') : tr('Kho')
             return (
               <View key={loc.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <View style={styles.cardTop}>
@@ -339,7 +339,7 @@ export default function LocationManagementScreen() {
                       ) : null}
                     </View>
                     <Text style={[styles.cardLine, { color: colors.sub }]}>Grid size: {gr} × {gc}</Text>
-                    <Text style={[styles.cardLine, { color: colors.sub }]}>Số sản phẩm: {sku}</Text>
+                    <Text style={[styles.cardLine, { color: colors.sub }]}>{tr('Số sản phẩm: {sku}', { sku })}</Text>
                   </TouchableOpacity>
                   {canWrite ? (
                     <View style={styles.cardActions}>
@@ -364,7 +364,7 @@ export default function LocationManagementScreen() {
             )
           })}
           {sortedLocations.length === 0 && (
-            <Text style={[styles.empty, { color: colors.sub }]}>Chưa có kho nào.</Text>
+            <Text style={[styles.empty, { color: colors.sub }]}>{tr('Chưa có kho nào.')}</Text>
           )}
         </ScrollView>
       )}
@@ -395,17 +395,17 @@ export default function LocationManagementScreen() {
               showsVerticalScrollIndicator={false}
               bounces={false}
             >
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Tạo kho mới</Text>
-              <Text style={[styles.label, { color: colors.sub }]}>Tên kho *</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{tr('Tạo kho mới')}</Text>
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('Tên kho *')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                 value={newName}
                 onChangeText={setNewName}
-                placeholder="VD: Kho chính"
+                placeholder={tr('VD: Kho chính')}
                 placeholderTextColor={colors.sub}
                 maxLength={100}
               />
-              <Text style={[styles.label, { color: colors.sub }]}>Số hàng (rows)</Text>
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('Số hàng (rows)')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                 value={newRows}
@@ -414,7 +414,7 @@ export default function LocationManagementScreen() {
                 onFocus={() => scrollModalToEnd(createScrollRef)}
                 maxLength={2}
               />
-              <Text style={[styles.label, { color: colors.sub }]}>Số cột (cols)</Text>
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('Số cột (cols)')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                 value={newCols}
@@ -425,14 +425,14 @@ export default function LocationManagementScreen() {
               />
               <View style={styles.modalActions}>
                 <TouchableOpacity style={[styles.btnGhost, { borderColor: colors.border }]} onPress={() => setCreateOpen(false)}>
-                  <Text style={{ color: colors.text }}>Hủy</Text>
+                  <Text style={{ color: colors.text }}>{tr('Hủy')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.btnPrimary, { backgroundColor: colors.accent, opacity: saving ? 0.6 : 1 }]}
                   disabled={saving}
                   onPress={() => void handleCreateSave()}
                 >
-                  <Text style={{ color: colors.card, fontWeight: '700' }}>Tạo</Text>
+                  <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Tạo')}</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -452,8 +452,8 @@ export default function LocationManagementScreen() {
               showsVerticalScrollIndicator={false}
               bounces={false}
             >
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Sửa kho</Text>
-              <Text style={[styles.label, { color: colors.sub }]}>Tên kho *</Text>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>{tr('Sửa kho')}</Text>
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('Tên kho *')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                 value={editName}
@@ -461,7 +461,7 @@ export default function LocationManagementScreen() {
                 placeholderTextColor={colors.sub}
                 maxLength={100}
               />
-              <Text style={[styles.label, { color: colors.sub }]}>Số hàng (rows)</Text>
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('Số hàng (rows)')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                 value={editRows}
@@ -470,7 +470,7 @@ export default function LocationManagementScreen() {
                 onFocus={() => scrollModalToEnd(editScrollRef)}
                 maxLength={2}
               />
-              <Text style={[styles.label, { color: colors.sub }]}>Số cột (cols)</Text>
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('Số cột (cols)')}</Text>
               <TextInput
                 style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
                 value={editCols}
@@ -481,14 +481,14 @@ export default function LocationManagementScreen() {
               />
               <View style={styles.modalActions}>
                 <TouchableOpacity style={[styles.btnGhost, { borderColor: colors.border }]} onPress={() => setEditing(null)}>
-                  <Text style={{ color: colors.text }}>Hủy</Text>
+                  <Text style={{ color: colors.text }}>{tr('Hủy')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.btnPrimary, { backgroundColor: colors.accent, opacity: editSaving ? 0.6 : 1 }]}
                   disabled={editSaving}
                   onPress={() => void handleEditSave()}
                 >
-                  <Text style={{ color: colors.card, fontWeight: '700' }}>Lưu</Text>
+                  <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Lưu')}</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>

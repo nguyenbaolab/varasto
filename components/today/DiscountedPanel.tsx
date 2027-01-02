@@ -25,6 +25,7 @@ import { normalizeText } from '../../utils/textUtils'
 import { parsePercentInput, discountValueOf } from '../../utils/discountEdit'
 import { currentDiscountPercent } from '../../utils/discountSuggestion'
 import type { InventoryEntry, Product } from '../../types'
+import { locale, tr, useLang } from '../../utils/i18n'
 
 const NUM_COLUMNS = 3
 const CARD_MARGIN = 6
@@ -79,6 +80,7 @@ export default function DiscountedPanel({
   onOpenProduct,
   onZoom,
 }: Props) {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const { inventoryEntries, products, fetchProductLots, saveDiscount, lookupProductByBarcode } =
@@ -133,7 +135,7 @@ export default function DiscountedPanel({
       : null
 
     if (!product || product.is_archived) {
-      Alert.alert('Không tìm thấy', 'Không tìm thấy sản phẩm với mã này')
+      Alert.alert(tr('Không tìm thấy'), tr('Không tìm thấy sản phẩm với mã này'))
       return
     }
 
@@ -183,7 +185,7 @@ export default function DiscountedPanel({
 
     const input = parsePercentInput(addDiscountPercent)
     if (input.error !== null) {
-      Alert.alert('Không hợp lệ', input.error)
+      Alert.alert(tr('Không hợp lệ'), input.error)
       return
     }
 
@@ -199,7 +201,7 @@ export default function DiscountedPanel({
     }
     resetAddModal()
     if (failed > 0) {
-      Alert.alert('Chưa lưu hết', `${failed} lô không lưu được (vừa bị đổi, hết hàng hoặc lỗi mạng).`)
+      Alert.alert(tr('Chưa lưu hết'), tr('{failed} lô không lưu được (vừa bị đổi, hết hàng hoặc lỗi mạng).', { failed }))
     }
   }
 
@@ -207,8 +209,8 @@ export default function DiscountedPanel({
     if (isExporting) return
     setIsExporting(true)
     try {
-      const today = new Date().toLocaleDateString('vi-VN')
-      const filterText = filterLabel ? `Bộ lọc: ${filterLabel}` : 'Tất cả hàng giảm giá'
+      const today = new Date().toLocaleDateString(locale())
+      const filterText = filterLabel ? tr('Bộ lọc: {filterLabel}', { filterLabel }) : tr('Tất cả hàng giảm giá')
 
       const rows = await Promise.all(
         discountedItems.map(async ({ entry, product }) => {
@@ -222,8 +224,8 @@ export default function DiscountedPanel({
 
           const discountText =
             entry.discount_percent != null && entry.discount_percent > 0
-              ? `<span class="badge">Giảm ${entry.discount_percent}%</span>`
-              : `<span class="badge-plain">Đã giảm giá</span>`
+              ? `<span class="badge">${tr('Giảm {percent}%', { percent: entry.discount_percent })}</span>`
+              : `<span class="badge-plain">${tr('Đã giảm giá')}</span>`
 
           const expiryText = entry.expiry_date ? isoExpiryToDisplay(entry.expiry_date) : '—'
 
@@ -277,15 +279,15 @@ export default function DiscountedPanel({
           </style>
         </head>
         <body>
-          <h1>🏷️ Danh sách hàng giảm giá</h1>
+          <h1>🏷️ ${tr('Danh sách hàng giảm giá')}</h1>
           <div class="meta">Varasto · ${today} · ${filterText}</div>
           <table>
             <thead>
               <tr>
                 <th></th>
-                <th>Sản phẩm</th>
-                <th class="center">Giảm giá</th>
-                <th class="center">Hạn sử dụng</th>
+                <th>${tr('Sản phẩm||1')}</th>
+                <th class="center">${tr('Giảm giá')}</th>
+                <th class="center">${tr('Hạn sử dụng')}</th>
               </tr>
             </thead>
             <tbody>
@@ -299,11 +301,11 @@ export default function DiscountedPanel({
       const { uri } = await Print.printToFileAsync({ html, base64: false })
       await Sharing.shareAsync(uri, {
         mimeType: 'application/pdf',
-        dialogTitle: 'Xuất danh sách giảm giá',
+        dialogTitle: tr('Xuất danh sách giảm giá'),
         UTI: 'com.adobe.pdf',
       })
     } catch {
-      Alert.alert('Lỗi', 'Không thể xuất PDF. Vui lòng thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không thể xuất PDF. Vui lòng thử lại.'))
     } finally {
       setIsExporting(false)
     }
@@ -332,7 +334,7 @@ export default function DiscountedPanel({
               </View>
             )}
             {canWrite ? (
-              <TouchableOpacity style={styles.editBtn} onPress={() => onEdit(item)} accessibilityLabel="Sửa giảm giá">
+              <TouchableOpacity style={styles.editBtn} onPress={() => onEdit(item)} accessibilityLabel={tr('Sửa giảm giá')}>
                 <Text style={{ fontSize: 14 }}>✏️</Text>
               </TouchableOpacity>
             ) : null}
@@ -342,18 +344,18 @@ export default function DiscountedPanel({
               {product.name}
             </Text>
             <View style={[styles.discountBadge, { backgroundColor: '#F97316' + '26' }]}>
-              <Text style={styles.discountBadgeText}>{percent === null ? 'Đã giảm giá' : `Giảm ${percent}%`}</Text>
+              <Text style={styles.discountBadgeText}>{percent === null ? tr('Đã giảm giá') : tr('Giảm {percent}%', { percent })}</Text>
             </View>
             {deeper !== null ? (
               <TouchableOpacity style={[styles.deeperBtn, { backgroundColor: colors.accent }]} onPress={() => onEdit(item)}>
-                <Text style={styles.deeperText}>Giảm thêm lên {deeper}%</Text>
+                <Text style={styles.deeperText}>{tr('Giảm thêm lên {deeper}%', { deeper })}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
         </TouchableOpacity>
       )
     },
-    [canWrite, colors, deeperPercent, onEdit, onOpenProduct, onZoom],
+    [canWrite, colors, deeperPercent, onEdit, onOpenProduct, onZoom, lang],
   )
 
   const renderAddProductSuggestion = useCallback(
@@ -421,30 +423,29 @@ export default function DiscountedPanel({
                 fontSize: 13,
               }}
             >
-              {entry.zone?.name ?? 'Zone'} · Tầng {entry.tier}
+              {tr('{v} · Tầng {tier}', { v: entry.zone?.name ?? 'Zone', tier: entry.tier })}
             </Text>
             <Text style={{ color: colors.sub, fontSize: 12, marginTop: 2 }}>
-              Tồn: {entry.quantity_boxes}
-              {entry.expiry_date
-                ? ` · Hạn: ${isoExpiryToDisplay(entry.expiry_date)}`
-                : ''}
+              {tr('Tồn: {quantity_boxes}{v}', { quantity_boxes: entry.quantity_boxes, v: entry.expiry_date
+                ? tr(' · Hạn: {v}', { v: isoExpiryToDisplay(entry.expiry_date) })
+                : '' })}
             </Text>
             {alreadyReduced ? (
               <Text style={{ color: colors.sub, fontSize: 12, marginTop: 2 }}>
-                Đã giảm giá
+                {tr('Đã giảm giá')}
               </Text>
             ) : null}
           </View>
         </View>
       )
     },
-    [addSelectedLotIds, colors],
+    [addSelectedLotIds, colors, lang],
   )
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={[styles.count, { color: colors.sub }]}>{discountedItems.length} lô đang giảm giá</Text>
+        <Text style={[styles.count, { color: colors.sub }]}>{tr('{count} lô đang giảm giá', { count: discountedItems.length })}</Text>
         <TouchableOpacity
           onPress={() => void handleExportPDF()}
           disabled={isExporting || discountedItems.length === 0}
@@ -461,7 +462,7 @@ export default function DiscountedPanel({
             style={[styles.headerBtn, { backgroundColor: colors.card }]}
             onPress={() => setAddModalVisible(true)}
           >
-            <Text style={{ color: colors.text }}>＋ Thêm lô</Text>
+            <Text style={{ color: colors.text }}>{tr('＋ Thêm lô')}</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -491,7 +492,7 @@ export default function DiscountedPanel({
               <>
                 <View style={styles.addModalHeader}>
                   <Text style={[styles.modalTitle, { color: colors.text, flex: 1 }]}>
-                    Chọn sản phẩm
+                    {tr('Chọn sản phẩm')}
                   </Text>
                   <TouchableOpacity onPress={resetAddModal} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                     <Text style={{ fontSize: 20, color: colors.sub }}>✕</Text>
@@ -510,7 +511,7 @@ export default function DiscountedPanel({
                     ]}
                     value={addSearchText}
                     onChangeText={setAddSearchText}
-                    placeholder="Tìm tên sản phẩm…"
+                    placeholder={tr('Tìm tên sản phẩm…')}
                     placeholderTextColor={colors.sub}
                     autoFocus
                   />
@@ -528,7 +529,7 @@ export default function DiscountedPanel({
                   style={{ maxHeight: 360 }}
                   ListEmptyComponent={
                     <Text style={{ color: colors.sub, padding: 16, textAlign: 'center' }}>
-                      Không tìm thấy sản phẩm.
+                      {tr('Không tìm thấy sản phẩm.')}
                     </Text>
                   }
                   renderItem={renderAddProductSuggestion}
@@ -567,7 +568,7 @@ export default function DiscountedPanel({
                   style={{ maxHeight: 320 }}
                   ListEmptyComponent={
                     <Text style={{ color: colors.sub, padding: 16, textAlign: 'center' }}>
-                      Không có lô nào.
+                      {tr('Không có lô nào.')}
                     </Text>
                   }
                   renderItem={renderAddLotItem}
@@ -586,7 +587,7 @@ export default function DiscountedPanel({
                   value={addDiscountPercent}
                   onChangeText={setAddDiscountPercent}
                   keyboardType="numeric"
-                  placeholder="% giảm giá (tuỳ chọn)"
+                  placeholder={tr('% giảm giá (tuỳ chọn)')}
                   placeholderTextColor={colors.sub}
                   maxLength={5}
                 />
@@ -606,7 +607,7 @@ export default function DiscountedPanel({
                   {isApplyingAdd ? (
                     <ActivityIndicator size="small" color="#fff" />
                   ) : (
-                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Áp dụng</Text>
+                    <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>{tr('Áp dụng')}</Text>
                   )}
                 </TouchableOpacity>
               </>

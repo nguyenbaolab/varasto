@@ -18,6 +18,7 @@ import { useNavigation } from '@react-navigation/native'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useThemeStore } from '../stores/themeStore'
 import { useCanWrite, useIsReadOnly } from '../stores/authStore'
+import { tr, useLang } from '../utils/i18n'
 
 type NameModalState =
   | { open: false }
@@ -27,6 +28,7 @@ type NameModalState =
   | { open: true; mode: 'edit-l2'; id: string; initialName: string }
 
 export default function CategoryManagementScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
@@ -54,7 +56,7 @@ export default function CategoryManagementScreen() {
     try {
       const { error } = await fetchCategories()
       if (error) {
-        Alert.alert('Lỗi', error)
+        Alert.alert(tr('Lỗi'), error)
       }
     } finally {
       setLoading(false)
@@ -67,7 +69,7 @@ export default function CategoryManagementScreen() {
 
   useEffect(() => {
     if (isReadOnly) {
-      Alert.alert('Bạn không có quyền thực hiện thao tác này')
+      Alert.alert(tr('Bạn không có quyền thực hiện thao tác này'))
       navigation.goBack()
     }
   }, [isReadOnly, navigation])
@@ -121,32 +123,32 @@ export default function CategoryManagementScreen() {
     if (!nameModal.open) return
     const trimmed = nameInput.trim()
     if (!trimmed) {
-      Alert.alert('Thiếu thông tin', 'Tên không được để trống.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Tên không được để trống.'))
       return
     }
     setSaving(true)
     try {
       if (nameModal.mode === 'add-l1') {
         const { error } = await addCategoryL1(trimmed)
-        if (error) Alert.alert('Không tạo được', error)
+        if (error) Alert.alert(tr('Không tạo được'), error)
         else closeNameModal()
         return
       }
       if (nameModal.mode === 'add-l2') {
         const { error } = await addCategoryL2(nameModal.level1Id, trimmed)
-        if (error) Alert.alert('Không tạo được', error)
+        if (error) Alert.alert(tr('Không tạo được'), error)
         else closeNameModal()
         return
       }
       if (nameModal.mode === 'edit-l1') {
         const { error } = await updateCategoryL1(nameModal.id, { name: trimmed })
-        if (error) Alert.alert('Không cập nhật được', error)
+        if (error) Alert.alert(tr('Không cập nhật được'), error)
         else closeNameModal()
         return
       }
       if (nameModal.mode === 'edit-l2') {
         const { error } = await updateCategoryL2(nameModal.id, { name: trimmed })
-        if (error) Alert.alert('Không cập nhật được', error)
+        if (error) Alert.alert(tr('Không cập nhật được'), error)
         else closeNameModal()
       }
     } finally {
@@ -155,15 +157,15 @@ export default function CategoryManagementScreen() {
   }
 
   function confirmDeleteL1(id: string, name: string) {
-    Alert.alert('Xóa nhóm', `Xóa nhóm "${name}"? Không thể hoàn tác.`, [
-      { text: 'Hủy', style: 'cancel' },
+    Alert.alert(tr('Xóa nhóm'), tr('Xóa nhóm "{name}"? Không thể hoàn tác.', { name }), [
+      { text: tr('Hủy'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: async () => {
           const { error } = await deleteCategoryL1(id)
           if (error) {
-            Alert.alert('Không xóa được', error)
+            Alert.alert(tr('Không xóa được'), error)
           } else {
             setExpandedL1((prev) => {
               const next = new Set(prev)
@@ -177,15 +179,15 @@ export default function CategoryManagementScreen() {
   }
 
   function confirmDeleteL2(id: string, name: string) {
-    Alert.alert('Xóa loại', `Xóa loại "${name}"? Không thể hoàn tác.`, [
-      { text: 'Hủy', style: 'cancel' },
+    Alert.alert(tr('Xóa loại'), tr('Xóa loại "{name}"? Không thể hoàn tác.', { name }), [
+      { text: tr('Hủy'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: async () => {
           const { error } = await deleteCategoryL2(id)
           if (error) {
-            Alert.alert('Không xóa được', error)
+            Alert.alert(tr('Không xóa được'), error)
           }
         },
       },
@@ -194,21 +196,21 @@ export default function CategoryManagementScreen() {
 
   const modalTitle =
     nameModal.open && nameModal.mode === 'add-l1'
-      ? 'Thêm nhóm (cấp 1)'
+      ? tr('Thêm nhóm (cấp 1)')
       : nameModal.open && nameModal.mode === 'add-l2'
-        ? 'Thêm loại (cấp 2)'
+        ? tr('Thêm loại (cấp 2)')
         : nameModal.open && nameModal.mode === 'edit-l1'
-          ? 'Sửa nhóm'
+          ? tr('Sửa nhóm')
           : nameModal.open && nameModal.mode === 'edit-l2'
-            ? 'Sửa loại'
+            ? tr('Sửa loại')
             : ''
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Phân loại sản phẩm</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Phân loại sản phẩm')}</Text>
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -235,14 +237,14 @@ export default function CategoryManagementScreen() {
                         onPress={() => openEditL1(l1.id, l1.name)}
                         hitSlop={8}
                       >
-                        <Text style={{ color: colors.accent, fontSize: 14 }}>Sửa</Text>
+                        <Text style={{ color: colors.accent, fontSize: 14 }}>{tr('Sửa')}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.iconBtn, { borderColor: colors.border }]}
                         onPress={() => confirmDeleteL1(l1.id, l1.name)}
                         hitSlop={8}
                       >
-                        <Text style={{ color: colors.statusExpired, fontSize: 14 }}>Xóa</Text>
+                        <Text style={{ color: colors.statusExpired, fontSize: 14 }}>{tr('Xóa')}</Text>
                       </TouchableOpacity>
                     </>
                   ) : null}
@@ -257,10 +259,10 @@ export default function CategoryManagementScreen() {
                         {canWrite ? (
                           <>
                             <TouchableOpacity onPress={() => openEditL2(l2.id, l2.name)} hitSlop={8}>
-                              <Text style={{ color: colors.accent, fontSize: 13 }}>Sửa</Text>
+                              <Text style={{ color: colors.accent, fontSize: 13 }}>{tr('Sửa')}</Text>
                             </TouchableOpacity>
                             <TouchableOpacity onPress={() => confirmDeleteL2(l2.id, l2.name)} hitSlop={8}>
-                              <Text style={{ color: colors.statusExpired, fontSize: 13 }}>Xóa</Text>
+                              <Text style={{ color: colors.statusExpired, fontSize: 13 }}>{tr('Xóa')}</Text>
                             </TouchableOpacity>
                           </>
                         ) : null}
@@ -271,7 +273,7 @@ export default function CategoryManagementScreen() {
                         style={[styles.addL2Btn, { backgroundColor: colors.bg, borderColor: colors.border }]}
                         onPress={() => openAddL2(l1.id)}
                       >
-                        <Text style={{ color: colors.accent, fontWeight: '600' }}>+ Thêm loại</Text>
+                        <Text style={{ color: colors.accent, fontWeight: '600' }}>{tr('+ Thêm loại')}</Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>
@@ -286,7 +288,7 @@ export default function CategoryManagementScreen() {
               onPress={openAddL1}
               activeOpacity={0.85}
             >
-              <Text style={[styles.addL1BtnText, { color: colors.card }]}>+ Thêm nhóm</Text>
+              <Text style={[styles.addL1BtnText, { color: colors.card }]}>{tr('+ Thêm nhóm')}</Text>
             </TouchableOpacity>
           ) : null}
         </ScrollView>
@@ -304,21 +306,21 @@ export default function CategoryManagementScreen() {
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.bg }]}
               value={nameInput}
               onChangeText={setNameInput}
-              placeholder="Tên…"
+              placeholder={tr('Tên…')}
               placeholderTextColor={colors.sub}
               autoFocus
               maxLength={100}
             />
             <View style={styles.modalActions}>
               <TouchableOpacity style={[styles.modalBtn, { borderColor: colors.border }]} onPress={closeNameModal} disabled={saving}>
-                <Text style={{ color: colors.sub }}>Hủy</Text>
+                <Text style={{ color: colors.sub }}>{tr('Hủy')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalBtn, { backgroundColor: colors.accent }]}
                 onPress={() => void saveNameModal()}
                 disabled={saving}
               >
-                {saving ? <ActivityIndicator color={colors.card} /> : <Text style={{ color: colors.card, fontWeight: '700' }}>Lưu</Text>}
+                {saving ? <ActivityIndicator color={colors.card} /> : <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Lưu')}</Text>}
               </TouchableOpacity>
             </View>
           </Pressable>

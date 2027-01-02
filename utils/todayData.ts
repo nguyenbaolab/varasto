@@ -1,6 +1,7 @@
 /** Filtering and grouping for the Today screen. */
 
 import type { InventoryEntry, Location, Product, Zone } from '../types'
+import { tr } from './i18n'
 
 export type PlaceFilter = {
   mode: 'all' | 'warehouse' | 'market'
@@ -93,6 +94,6 @@ export function buildLowStockCards(
 }
 
 export function daysLeftLabel(days: number): string {
-  if (days < 0) return `Quá hạn ${-days} ngày`
-  return days === 0 ? 'Hết hạn hôm nay' : `Còn ${days} ngày`
+  if (days < 0) return tr('Quá hạn {v} ngày', { v: -days })
+  return days === 0 ? tr('Hết hạn hôm nay') : tr('Còn {days} ngày', { days })
 }

@@ -44,6 +44,8 @@ import {
   setupNotificationHandler,
   startExpiryReminderRefresh,
 } from './lib/notifications'
+import { loadLanguage } from './lib/language'
+import { subscribeLanguage, tr, useLang } from './utils/i18n'
 
 const Tab = createBottomTabNavigator()
 const RootStack = createNativeStackNavigator()
@@ -54,6 +56,7 @@ const OrdersStack = createNativeStackNavigator()
 const SettingsStack = createNativeStackNavigator()
 
 function MapStackNavigator() {
+  useLang()
   return (
     <MapStack.Navigator screenOptions={{ headerShown: false }}>
       <MapStack.Screen name="MapMain" component={MapScreen} />
@@ -67,6 +70,7 @@ function MapStackNavigator() {
 }
 
 function ProductsStackNavigator() {
+  useLang()
   return (
     <ProductsStack.Navigator screenOptions={{ headerShown: false }}>
       <ProductsStack.Screen name="ProductsMain" component={ProductsScreen} />
@@ -78,6 +82,7 @@ function ProductsStackNavigator() {
 }
 
 function TodayStackNavigator() {
+  useLang()
   return (
     <TodayStack.Navigator screenOptions={{ headerShown: false }}>
       <TodayStack.Screen name="TodayMain" component={TodayScreen} />
@@ -90,6 +95,7 @@ function TodayStackNavigator() {
 }
 
 function OrdersStackNavigator() {
+  useLang()
   return (
     <OrdersStack.Navigator screenOptions={{ headerShown: false }}>
       <OrdersStack.Screen name="OrderListMain" component={OrderListScreen} />
@@ -101,6 +107,7 @@ function OrdersStackNavigator() {
 }
 
 function SettingsStackNavigator() {
+  useLang()
   return (
     <SettingsStack.Navigator screenOptions={{ headerShown: false }}>
       <SettingsStack.Screen name="SettingsMain" component={SettingsScreen} />
@@ -122,6 +129,7 @@ function SettingsStackNavigator() {
 }
 
 function TabNavigator() {
+  useLang()
   const appMode = useWarehouseStore((s) => s.appMode)
 
   /**
@@ -169,14 +177,14 @@ function TabNavigator() {
         name="Today"
         component={TodayStackNavigator}
         listeners={stackTabPressListener}
-        options={{ tabBarLabel: 'Hôm nay', tabBarIcon: () => <Text>📅</Text> }}
+        options={{ tabBarLabel: tr('Hôm nay'), tabBarIcon: () => <Text>📅</Text> }}
       />
       <Tab.Screen
         name="Map"
         component={MapStackNavigator}
         listeners={stackTabPressListener}
         options={{
-          tabBarLabel: appMode === 'warehouse' ? 'Kho' : 'Siêu thị',
+          tabBarLabel: appMode === 'warehouse' ? tr('Kho') : tr('Siêu thị'),
           tabBarIcon: () => <Text>🗺️</Text>,
         }}
       />
@@ -184,19 +192,19 @@ function TabNavigator() {
         name="Products"
         component={ProductsStackNavigator}
         listeners={stackTabPressListener}
-        options={{ tabBarLabel: 'Sản phẩm', tabBarIcon: () => <Text>📦</Text> }}
+        options={{ tabBarLabel: tr('Sản phẩm'), tabBarIcon: () => <Text>📦</Text> }}
       />
       <Tab.Screen
         name="Orders"
         component={OrdersStackNavigator}
         listeners={stackTabPressListener}
-        options={{ tabBarLabel: 'Lấy hàng', tabBarIcon: () => <Text>📋</Text> }}
+        options={{ tabBarLabel: tr('Lấy hàng'), tabBarIcon: () => <Text>📋</Text> }}
       />
       <Tab.Screen
         name="Settings"
         component={SettingsStackNavigator}
         listeners={stackTabPressListener}
-        options={{ tabBarLabel: 'Cài đặt', tabBarIcon: () => <Text>⚙️</Text> }}
+        options={{ tabBarLabel: tr('Cài đặt'), tabBarIcon: () => <Text>⚙️</Text> }}
       />
     </Tab.Navigator>
   )
@@ -206,6 +214,7 @@ const INACTIVITY_LIMIT_MS = 20 * 60 * 1000   // 20 phút
 const CHECK_INTERVAL_MS = 30 * 1000           // check mỗi 30 giây
 
 export default function App() {
+  useLang()
   const fetchCurrentUserProfile = useAuthStore((s) => s.fetchCurrentUserProfile)
   const clearCurrentUserProfile = useAuthStore((s) => s.clearCurrentUserProfile)
   const updateLastLogin = useAuthStore((s) => s.updateLastLogin)
@@ -287,7 +296,7 @@ export default function App() {
       } catch (err) {
         if (__DEV__) console.error('[App] getSession failed', err)
         if (!cancelled) {
-          setAuthBootstrapError('Không thể khởi tạo phiên đăng nhập. Kiểm tra mạng và thử mở lại app.')
+          setAuthBootstrapError(tr('Không thể khởi tạo phiên đăng nhập. Kiểm tra mạng và thử mở lại app.'))
           setSession(null)
         }
       } finally {
@@ -322,8 +331,8 @@ export default function App() {
       // Toast chỉ hiện khi auto-logout do inactivity
       if (isAutoLogoutRef.current) {
         Alert.alert(
-          'Hết phiên',
-          'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.',
+          tr('Hết phiên'),
+          tr('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'),
         )
         isAutoLogoutRef.current = false
       }
@@ -339,8 +348,8 @@ export default function App() {
     if (Date.now() - lastLoadAlertRef.current < 30_000) return
     lastLoadAlertRef.current = Date.now()
     Alert.alert(
-      'Lỗi tải dữ liệu',
-      'Không tải được đủ dữ liệu. Số liệu trên màn hình có thể cũ hoặc thiếu. Mở lại màn hình để thử lại.',
+      tr('Lỗi tải dữ liệu'),
+      tr('Không tải được đủ dữ liệu. Số liệu trên màn hình có thể cũ hoặc thiếu. Mở lại màn hình để thử lại.'),
     )
   }, [loadErrorSeq])
 
@@ -366,7 +375,7 @@ export default function App() {
       if (cancelled) return
 
       if (!profile) {
-        Alert.alert('Lỗi', 'Không tìm thấy hồ sơ tài khoản')
+        Alert.alert(tr('Lỗi'), tr('Không tìm thấy hồ sơ tài khoản'))
         await cancelAllNotifications()
         await supabase.auth.signOut()
         clearCurrentUserProfile()
@@ -374,7 +383,7 @@ export default function App() {
       }
 
       if (profile.is_disabled) {
-        Alert.alert('Tài khoản đã bị vô hiệu hóa')
+        Alert.alert(tr('Tài khoản đã bị vô hiệu hóa'))
         await cancelAllNotifications()
         await supabase.auth.signOut()
         clearCurrentUserProfile()
@@ -410,8 +419,18 @@ export default function App() {
   // Reschedule reminders when data changes or when the app is reopened.
   useEffect(() => {
     if (!session) return
-    return startExpiryReminderRefresh()
+    const stopRefresh = startExpiryReminderRefresh()
+    // Nhắc hạn đã đặt lịch mang chữ của ngôn ngữ cũ: đặt lại khi đổi ngôn ngữ.
+    const stopLanguage = subscribeLanguage(() => void bootstrapExpiryNotifications())
+    return () => {
+      stopRefresh()
+      stopLanguage()
+    }
   }, [session])
+
+  useEffect(() => {
+    void loadLanguage()
+  }, [])
 
   // B13 — warm-cache background SAU khi Tabs hiện (không gate splash)
   useEffect(() => {
@@ -506,7 +525,7 @@ export default function App() {
         (payload) => {
           const newRecord = payload.new as { is_disabled?: boolean }
           if (newRecord.is_disabled === true) {
-            Alert.alert('Tài khoản đã bị vô hiệu hóa', 'Bạn sẽ bị đăng xuất.')
+            Alert.alert(tr('Tài khoản đã bị vô hiệu hóa'), tr('Bạn sẽ bị đăng xuất.'))
             void cancelAllNotifications().then(() => supabase.auth.signOut())
             clearCurrentUserProfile()
             return
@@ -550,8 +569,8 @@ export default function App() {
   if (!isSupabaseConfigured) {
     return (
       <ConfigErrorScreen
-        message="Thiếu EXPO_PUBLIC_SUPABASE_URL hoặc EXPO_PUBLIC_SUPABASE_ANON_KEY trong bản build."
-        hint="Dev: tạo file .env từ .env.example. APK EAS: chạy eas env:create cho cả hai biến (profile preview/production) rồi build lại."
+        message={tr('Thiếu EXPO_PUBLIC_SUPABASE_URL hoặc EXPO_PUBLIC_SUPABASE_ANON_KEY trong bản build.')}
+        hint={tr('Dev: tạo file .env từ .env.example. APK EAS: chạy eas env:create cho cả hai biến (profile preview/production) rồi build lại.')}
       />
     )
   }
@@ -569,9 +588,9 @@ export default function App() {
   if (authBootstrapError) {
     return (
       <ConfigErrorScreen
-        title="Lỗi khởi động"
+        title={tr('Lỗi khởi động')}
         message={authBootstrapError}
-        hint="Kiểm tra kết nối Internet và cấu hình Supabase trên máy chủ."
+        hint={tr('Kiểm tra kết nối Internet và cấu hình Supabase trên máy chủ.')}
       />
     )
   }

@@ -18,6 +18,7 @@ import {
 } from '../utils/statusUtils'
 import { useTodayKey } from '../lib/useTodayKey'
 import ZoneDetailSheet from '../components/ZoneDetailSheet'
+import { tr, useLang } from '../utils/i18n'
 
 const CELL_SIZE = 56
 const DEFAULT_GRID = 6
@@ -51,7 +52,7 @@ function getCellRadius(cells: ZoneCell[], row: number, col: number) {
 }
 
 function formatResultExpiry(expiryDate?: string): string {
-  return `Hạn: ${formatExpiryDate(expiryDate)}`
+  return tr('Hạn: {v}', { v: formatExpiryDate(expiryDate) })
 }
 
 type SearchLocationGroup = {
@@ -105,6 +106,7 @@ function sortSearchResultsByStatusRank(entries: InventoryEntry[]): InventoryEntr
 }
 
 export default function MapScreen() {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const isFocused = useIsFocused()
@@ -412,7 +414,7 @@ export default function MapScreen() {
       const locationName =
         locations.find((l) => l.id === locationId)?.name
         ?? allLocationNames.get(locationId)
-        ?? 'Kho không xác định'
+        ?? tr('Kho không xác định')
       const existing = groupMap.get(locationId)
       if (existing) {
         existing.entries.push(entry)
@@ -431,7 +433,7 @@ export default function MapScreen() {
         if (worstA !== worstB) return worstA - worstB
         return a.locationName.localeCompare(b.locationName)
       })
-  }, [searchResults, locations, allLocationNames])
+  }, [searchResults, locations, allLocationNames, lang])
 
   const collapsedSearchSummaries = useMemo(() => {
     const map = new Map<
@@ -448,7 +450,7 @@ export default function MapScreen() {
         current.worstRank = Math.min(current.worstRank, rank)
       } else {
         map.set(productId, {
-          productName: entry.product?.name ?? 'Sản phẩm không xác định',
+          productName: entry.product?.name ?? tr('Sản phẩm không xác định'),
           totalBoxes: entry.quantity_boxes,
           zoneIds: new Set([entry.zone_id]),
           worstRank: rank,
@@ -459,12 +461,12 @@ export default function MapScreen() {
       if (a.worstRank !== b.worstRank) return a.worstRank - b.worstRank
       return a.productName.localeCompare(b.productName)
     })
-  }, [searchResults])
+  }, [searchResults, lang])
 
   function focusSearchResultLot(entry: InventoryEntry) {
     const locationId = entry.zone?.location_id
     if (!locationId || !entry.zone_id) {
-      Alert.alert('Thiếu thông tin', 'Không xác định được kho hoặc zone của lô này.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Không xác định được kho hoặc zone của lô này.'))
       return
     }
     searchRequestRef.current += 1
@@ -540,11 +542,11 @@ export default function MapScreen() {
   function confirmSelection() {
     if (isReadOnly) return
     if (selectedCells.length === 0) {
-      Alert.alert('Chưa chọn ô', 'Hãy chọn ít nhất 1 ô trên lưới.')
+      Alert.alert(tr('Chưa chọn ô'), tr('Hãy chọn ít nhất 1 ô trên lưới.'))
       return
     }
     if (hasSelectedCellsOverlap()) {
-      Alert.alert('Không thể tạo zone', 'Một hoặc nhiều ô đã được zone khác sử dụng.')
+      Alert.alert(tr('Không thể tạo zone'), tr('Một hoặc nhiều ô đã được zone khác sử dụng.'))
       return
     }
     setZoneName(editingZone?.name ?? '')
@@ -557,12 +559,12 @@ export default function MapScreen() {
     if (isReadOnly) return
     if (isSavingZone) return
     if (!zoneName.trim()) {
-      Alert.alert('Lỗi', 'Tên zone không được để trống')
+      Alert.alert(tr('Lỗi'), tr('Tên zone không được để trống'))
       return
     }
     if (!selectedLocationId) return
     if (hasSelectedCellsOverlap()) {
-      Alert.alert('Không thể tạo zone', 'Một hoặc nhiều ô đã được zone khác sử dụng.')
+      Alert.alert(tr('Không thể tạo zone'), tr('Một hoặc nhiều ô đã được zone khác sử dụng.'))
       return
     }
 
@@ -591,7 +593,7 @@ export default function MapScreen() {
       setSelectedCells([])
       setEditingZone(null)
     } catch {
-      Alert.alert('Lỗi', 'Không thể tạo zone, vui lòng thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không thể tạo zone, vui lòng thử lại.'))
     } finally {
       setIsSavingZone(false)
     }
@@ -622,13 +624,13 @@ export default function MapScreen() {
     if (isReadOnly) return
     if (!tappedZone) return
     setActionModal(false)
-    Alert.alert('Xóa zone', `Xóa zone "${tappedZone.name}"?`, [
-      { text: 'Hủy', style: 'cancel' },
+    Alert.alert(tr('Xóa zone'), tr('Xóa zone "{name}"?', { name: tappedZone.name }), [
+      { text: tr('Hủy'), style: 'cancel' },
       {
-        text: 'Xóa', style: 'destructive', onPress: async () => {
+        text: tr('Xóa'), style: 'destructive', onPress: async () => {
           markOwnMutation()
           const ok = await deleteZone(tappedZone.id)
-          if (!ok) Alert.alert('Không thể xóa', 'Zone này vẫn còn hàng.')
+          if (!ok) Alert.alert(tr('Không thể xóa'), tr('Zone này vẫn còn hàng.'))
         }
       }
     ])
@@ -808,7 +810,7 @@ export default function MapScreen() {
           ) : null
         ) : canWrite ? (
           <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.card }]} onPress={cancelSelect}>
-            <Text style={[styles.cancelBtnText, { color: colors.text }]}>Hủy</Text>
+            <Text style={[styles.cancelBtnText, { color: colors.text }]}>{tr('Hủy')}</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -821,7 +823,7 @@ export default function MapScreen() {
       >
         <Pressable style={styles.locationSheetBackdrop} onPress={() => setModeSheetOpen(false)}>
           <Pressable style={[styles.locationSheetPanel, { backgroundColor: colors.card }]} onPress={(e) => e.stopPropagation()}>
-            <Text style={[styles.locationSheetTitle, { color: colors.text }]}>Chọn chế độ</Text>
+            <Text style={[styles.locationSheetTitle, { color: colors.text }]}>{tr('Chọn chế độ')}</Text>
             {(
               [
                 { mode: 'warehouse' as const, label: "Varasto" },
@@ -860,7 +862,7 @@ export default function MapScreen() {
           onPress={() => setLocationSheetOpen(true)}
         >
           <Text style={[styles.locationSelectorTitle, { color: colors.text }]} numberOfLines={1}>
-            {activeLocation?.name ?? 'Chọn kho'}
+            {activeLocation?.name ?? tr('Chọn kho')}
           </Text>
           <Text style={[styles.locationSelectorChevron, { color: colors.sub }]}>▾</Text>
         </Pressable>
@@ -874,7 +876,7 @@ export default function MapScreen() {
       >
         <Pressable style={styles.locationSheetBackdrop} onPress={() => setLocationSheetOpen(false)}>
           <Pressable style={[styles.locationSheetPanel, { backgroundColor: colors.card }]} onPress={(e) => e.stopPropagation()}>
-            <Text style={[styles.locationSheetTitle, { color: colors.text }]}>Chọn kho</Text>
+            <Text style={[styles.locationSheetTitle, { color: colors.text }]}>{tr('Chọn kho')}</Text>
             <ScrollView style={styles.locationSheetList} keyboardShouldPersistTaps="handled">
               {locations.map((loc) => {
                 const selected = loc.id === selectedLocationId
@@ -900,7 +902,7 @@ export default function MapScreen() {
                 style={[styles.locationSheetAddBtn, { backgroundColor: colors.accent }]}
                 onPress={openAddWarehouseFromMap}
               >
-                <Text style={[styles.locationSheetAddBtnText, { color: colors.card }]}>Thêm kho mới</Text>
+                <Text style={[styles.locationSheetAddBtnText, { color: colors.card }]}>{tr('Thêm kho mới')}</Text>
               </TouchableOpacity>
             ) : null}
           </Pressable>
@@ -913,7 +915,7 @@ export default function MapScreen() {
           <View style={styles.searchInputWrap}>
             <TextInput
               style={[styles.searchInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border }]}
-              placeholder="Tìm sản phẩm..."
+              placeholder={tr('Tìm sản phẩm...')}
               placeholderTextColor={colors.sub}
               value={searchQuery}
               onChangeText={handleSearch}
@@ -938,10 +940,10 @@ export default function MapScreen() {
       {mode === 'selecting' && (
         <View style={[styles.instructionBox, { backgroundColor: colors.card }]}>
           <Text style={[styles.instructionText, { color: colors.accent }]}>
-            {editingZone ? `Đang sửa "${editingZone.name}"` : 'Chọn các ô để tạo zone mới'}
+            {editingZone ? tr('Đang sửa "{name}"', { name: editingZone.name }) : tr('Chọn các ô để tạo zone mới')}
           </Text>
           <Text style={[styles.instructionSub, { color: colors.sub }]}>
-            Đã chọn {selectedCells.length} ô
+            {tr('Đã chọn {count} ô', { count: selectedCells.length })}
           </Text>
         </View>
       )}
@@ -951,14 +953,14 @@ export default function MapScreen() {
         <View style={[styles.resultsBox, { backgroundColor: colors.card }]}>
           <View style={styles.resultsHeaderRow}>
             <Text style={[styles.resultsTitle, { color: colors.sub }]}>
-              Kết quả ({searchResults.length} lô · {searchResultsByLocation.length} kho)
+              {tr('Kết quả ({count} lô · {count2} kho)', { count: searchResults.length, count2: searchResultsByLocation.length })}
             </Text>
             <TouchableOpacity
               style={[styles.resultsToggleBtn, { backgroundColor: colors.bg }]}
               onPress={() => setIsSearchPanelExpanded((prev) => !prev)}
             >
               <Text style={[styles.resultsToggleLabel, { color: colors.text }]}>
-                {isSearchPanelExpanded ? 'Thu gọn' : 'Chi tiết'}
+                {isSearchPanelExpanded ? tr('Thu gọn') : tr('Chi tiết')}
               </Text>
               <Text style={[styles.resultsToggleText, { color: colors.sub }]}>
                 {isSearchPanelExpanded ? '▴' : '▾'}
@@ -992,11 +994,10 @@ export default function MapScreen() {
                       <View style={[styles.dot, { backgroundColor: dotColor }]} />
                       <View style={styles.resultLotTextWrap}>
                         <Text style={[styles.resultProductName, { color: colors.text }]} numberOfLines={1}>
-                          {product?.name ?? 'Sản phẩm không xác định'}
+                          {product?.name ?? tr('Sản phẩm không xác định')}
                         </Text>
                         <Text style={[styles.resultLotMeta, { color: colors.sub }]} numberOfLines={2}>
-                          {entry.zone?.name ?? '—'} · Tầng {entry.tier} · {entry.quantity_boxes} {qtyUnit}
-                          {entry.expiry_date ? ` · ${formatResultExpiry(entry.expiry_date)}` : ''}
+                          {tr('{v} · Tầng {tier} · {quantity_boxes} {qtyUnit}{v2}', { v: entry.zone?.name ?? '—', tier: entry.tier, quantity_boxes: entry.quantity_boxes, qtyUnit: getQtyUnit(entry.quantity_boxes), v2: entry.expiry_date ? ` · ${formatResultExpiry(entry.expiry_date)}` : '' })}
                         </Text>
                       </View>
                     </TouchableOpacity>
@@ -1012,7 +1013,7 @@ export default function MapScreen() {
                 style={[styles.resultText, styles.collapsedSummaryText, { color: colors.text }]}
                 numberOfLines={1}
               >
-                {summary.productName} — {summary.totalBoxes} {qtyUnit} — {summary.zoneIds.size} zone
+                {summary.productName} — {summary.totalBoxes} {getQtyUnit(summary.totalBoxes)} — {tr('{size} zone', { size: summary.zoneIds.size })}
               </Text>
             ))
           )}
@@ -1043,7 +1044,7 @@ export default function MapScreen() {
         <View style={[styles.confirmBar, { backgroundColor: colors.bg, borderTopColor: colors.border }]}>
           <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: colors.accent }]} onPress={confirmSelection}>
             <Text style={styles.confirmBtnText}>
-              {editingZone ? 'Xác nhận chỉnh sửa' : 'Tạo zone'} ({selectedCells.length} ô)
+              {tr('{v} ({count} ô)', { v: editingZone ? tr('Xác nhận chỉnh sửa') : tr('Tạo zone'), count: selectedCells.length })}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1059,21 +1060,21 @@ export default function MapScreen() {
         >
           <View style={[styles.modalBox, { backgroundColor: colors.card }]}>
             <Text style={[styles.modalTitle, { color: colors.text }]}>
-              {editingZone ? 'Sửa zone' : 'Đặt tên zone'}
+              {editingZone ? tr('Sửa zone') : tr('Đặt tên zone')}
             </Text>
 
-            <Text style={[styles.label, { color: colors.sub }]}>Tên zone *</Text>
+            <Text style={[styles.label, { color: colors.sub }]}>{tr('Tên zone *')}</Text>
             <TextInput
               style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
               value={zoneName}
               onChangeText={setZoneName}
-              placeholder="VD: A1, Khu lạnh..."
+              placeholder={tr('VD: A1, Khu lạnh...')}
               placeholderTextColor={colors.sub}
               autoFocus
               maxLength={100}
             />
 
-            <Text style={[styles.label, { color: colors.sub }]}>Số tầng kệ</Text>
+            <Text style={[styles.label, { color: colors.sub }]}>{tr('Số tầng kệ')}</Text>
             <TextInput
               style={[styles.input, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
               value={tierCount}
@@ -1082,7 +1083,7 @@ export default function MapScreen() {
               maxLength={2}
             />
 
-            <Text style={[styles.label, { color: colors.sub }]}>Màu zone</Text>
+            <Text style={[styles.label, { color: colors.sub }]}>{tr('Màu zone')}</Text>
             <View style={styles.colorRow}>
               {ZONE_COLORS.map(color => (
                 <TouchableOpacity
@@ -1102,7 +1103,7 @@ export default function MapScreen() {
                 onPress={() => setNameModal(false)}
                 style={[styles.modalCancelBtn, { backgroundColor: colors.bg }]}
               >
-                <Text style={{ color: colors.sub }}>Hủy</Text>
+                <Text style={{ color: colors.sub }}>{tr('Hủy')}</Text>
               </TouchableOpacity>
               {canWrite ? (
                 <TouchableOpacity
@@ -1113,7 +1114,7 @@ export default function MapScreen() {
                     { backgroundColor: colors.accent, opacity: isSavingZone ? 0.5 : 1 },
                   ]}
                 >
-                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>Lưu</Text>
+                  <Text style={{ color: '#fff', fontWeight: 'bold' }}>{tr('Lưu')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -1128,19 +1129,19 @@ export default function MapScreen() {
             <View style={[styles.actionColorBar, { backgroundColor: tappedZone?.color ?? colors.accent }]} />
             <Text style={[styles.actionTitle, { color: colors.text }]}>{tappedZone?.name}</Text>
             <Text style={[styles.actionSub, { color: colors.sub }]}>
-              {tappedZone?.cells?.length} ô · {tappedZone?.tier_count} tầng
+              {tr('{count} ô · {tier_count} tầng', { count: tappedZone?.cells?.length, tier_count: tappedZone?.tier_count })}
             </Text>
             <TouchableOpacity style={[styles.actionBtn, { borderBottomColor: colors.border }]} onPress={openZoneDetail}>
-              <Text style={[styles.actionBtnText, { color: colors.text }]}>📦 Xem hàng trong zone</Text>
+              <Text style={[styles.actionBtnText, { color: colors.text }]}>{tr('📦 Xem hàng trong zone')}</Text>
             </TouchableOpacity>
             {canWrite ? (
               <TouchableOpacity style={[styles.actionBtn, { borderBottomColor: colors.border }]} onPress={startEditZone}>
-                <Text style={[styles.actionBtnText, { color: colors.text }]}>✏️ Sửa zone</Text>
+                <Text style={[styles.actionBtnText, { color: colors.text }]}>{tr('✏️ Sửa zone')}</Text>
               </TouchableOpacity>
             ) : null}
             {canWrite ? (
               <TouchableOpacity style={[styles.actionBtn, { borderBottomWidth: 0 }]} onPress={handleDeleteZone}>
-                <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>🗑️ Xóa zone</Text>
+                <Text style={[styles.actionBtnText, { color: '#ef4444' }]}>{tr('🗑️ Xóa zone')}</Text>
               </TouchableOpacity>
             ) : (
               <View style={{ height: 8 }} />

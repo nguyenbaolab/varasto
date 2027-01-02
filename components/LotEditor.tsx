@@ -21,6 +21,7 @@ import { describeDiscount } from '../utils/discountEdit'
 import { suggestDiscount } from '../utils/discountSuggestion'
 import { buildLotPatch } from '../utils/lotPatch'
 import { qtyUnitForLocationType } from '../utils/qtyUnitUtils'
+import { tr, useLang } from '../utils/i18n'
 
 type Draft = {
   lotId: string
@@ -58,13 +59,13 @@ export async function askAboutPickedLot(lotId: string): Promise<(() => Promise<v
   })
   if (active.length === 0) return keep
 
-  const names = [...new Set(active.map((item) => listOf(item.picking_list_id)?.title ?? 'Đơn lấy hàng'))].join(', ')
+  const names = [...new Set(active.map((item) => listOf(item.picking_list_id)?.title ?? tr('Đơn lấy hàng')))].join(', ')
   return new Promise((resolve) => {
-    Alert.alert('Lô đang trong đơn lấy hàng', `Lô này đang có trong: ${names}. Bạn muốn làm gì?`, [
-      { text: 'Huỷ', style: 'cancel', onPress: () => resolve(null) },
-      { text: 'Giữ nguyên trong đơn', onPress: () => resolve(keep) },
+    Alert.alert(tr('Lô đang trong đơn lấy hàng'), tr('Lô này đang có trong: {names}. Bạn muốn làm gì?', { names }), [
+      { text: tr('Huỷ'), style: 'cancel', onPress: () => resolve(null) },
+      { text: tr('Giữ nguyên trong đơn'), onPress: () => resolve(keep) },
       {
-        text: 'Xóa khỏi đơn lấy hàng',
+        text: tr('Xóa khỏi đơn lấy hàng'),
         style: 'destructive',
         onPress: () =>
           resolve(async () => {
@@ -110,12 +111,12 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
     const unit = qtyUnitForLocationType(locationType)
     const quantity = Number(draft.quantity)
     if (!Number.isFinite(quantity) || quantity < 0 || quantity !== Math.floor(quantity)) {
-      Alert.alert(`Số ${unit} không hợp lệ`, `Số ${unit} phải là số nguyên lớn hơn hoặc bằng 0.`)
+      Alert.alert(tr('Số {unit} không hợp lệ', { unit }), tr('Số {unit} phải là số nguyên lớn hơn hoặc bằng 0.', { unit }))
       return
     }
     const expiry = checkExpiryInput(draft.expiry)
     if (expiry.error !== null) {
-      Alert.alert('Hạn không hợp lệ', expiry.error)
+      Alert.alert(tr('Hạn không hợp lệ'), expiry.error)
       return
     }
     const openedQuantity = draft.openedQuantity
@@ -142,12 +143,12 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
         const { status } = await store.updateLotIfQuantity(lot.id, patch, expected)
         if (status !== 'saved') {
           Alert.alert(
-            'Chưa lưu',
+            tr('Chưa lưu'),
             status === 'conflict'
-              ? `Số ${unit} của lô vừa thay đổi. Kiểm tra lại rồi sửa.`
+              ? tr('Số {unit} của lô vừa thay đổi. Kiểm tra lại rồi sửa.', { unit })
               : status === 'gone'
-                ? 'Lô này đã bị xoá.'
-                : 'Không lưu được. Kiểm tra mạng và thử lại.',
+                ? tr('Lô này đã bị xoá.')
+                : tr('Không lưu được. Kiểm tra mạng và thử lại.'),
           )
           if (status !== 'error') {
             close()
@@ -159,7 +160,7 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
         const { error } = await store.updateInventoryEntry(lot.id, patch)
         if (error) {
           // The form stays open so the change can be sent again.
-          Alert.alert('Chưa lưu', error)
+          Alert.alert(tr('Chưa lưu'), error)
           return
         }
       }
@@ -186,8 +187,8 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
       const conflicting = await store.checkBarcodeConflict(barcode, lot.product_id)
       if (conflicting) {
         Alert.alert(
-          'Mã vạch đã tồn tại',
-          `Mã vạch "${barcode}" đã thuộc về sản phẩm "${conflicting.name}".`,
+          tr('Mã vạch đã tồn tại'),
+          tr('Mã vạch "{barcode}" đã thuộc về sản phẩm "{name}".', { barcode, name: conflicting.name }),
           [{ text: 'OK' }],
         )
         void store.logBarcodeConflict(
@@ -214,22 +215,22 @@ export function useLotEditor({ onSaved, onReview }: LotEditorOptions) {
           .maybeSingle()
         if (typeof data?.quantity_boxes === 'number') {
           expected = data.quantity_boxes
-          stockNow = `\nTồn hiện tại: ${expected} ${unit}, ghi đè sẽ đặt thành ${quantity}.`
+          stockNow = tr('\nTồn hiện tại: {expected} {unit}, ghi đè sẽ đặt thành {quantity}.', { expected, unit, quantity })
         }
       }
       Alert.alert(
-        'Có xung đột',
-        `Lô này vừa được ${changedByName ?? 'người khác'} cập nhật.${stockNow}\nBạn có muốn ghi đè không?`,
+        tr('Có xung đột'),
+        tr('Lô này vừa được {v} cập nhật.{stockNow}\nBạn có muốn ghi đè không?', { v: changedByName ?? tr('người khác'), stockNow }),
         [
           {
-            text: 'Xem lại',
+            text: tr('Xem lại'),
             style: 'cancel',
             onPress: () => {
               close()
               onReview()
             },
           },
-          { text: 'Ghi đè', style: 'destructive', onPress: () => void write(expected) },
+          { text: tr('Ghi đè'), style: 'destructive', onPress: () => void write(expected) },
         ],
       )
       return
@@ -256,6 +257,7 @@ export function LotEditFields({
   productName: string
   onDiscountSaved: (current: SavedDiscount) => void | Promise<void>
 }) {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const levels = useDiscountSettingsStore((s) => s.levels)
@@ -268,7 +270,7 @@ export function LotEditFields({
 
   return (
     <View style={[styles.box, { borderColor: colors.border, backgroundColor: colors.bg }]}>
-      <Text style={[styles.label, { color: colors.sub }]}>Số {unit}</Text>
+      <Text style={[styles.label, { color: colors.sub }]}>{tr('Số {unit}', { unit })}</Text>
       <TextInput
         testID="lot-quantity"
         style={inputStyle}
@@ -280,10 +282,10 @@ export function LotEditFields({
         maxLength={6}
       />
 
-      <Text style={[styles.label, { color: colors.sub }]}>Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)</Text>
+      <Text style={[styles.label, { color: colors.sub }]}>{tr('Hạn sử dụng (DD/MM/YYYY hoặc MM/YYYY)')}</Text>
       <ExpiryDateField inputStyle={inputStyle} value={draft.expiry} onChangeText={(expiry) => set({ expiry })} />
 
-      <Text style={[styles.label, { color: colors.sub }]}>Ghi chú</Text>
+      <Text style={[styles.label, { color: colors.sub }]}>{tr('Ghi chú')}</Text>
       <TextInput
         style={inputStyle}
         value={draft.notes}
@@ -293,7 +295,7 @@ export function LotEditFields({
         maxLength={500}
       />
 
-      <Text style={[styles.label, { color: colors.sub }]}>Barcode lô</Text>
+      <Text style={[styles.label, { color: colors.sub }]}>{tr('Barcode lô')}</Text>
       <View style={styles.barcodeRow}>
         <TextInput
           style={[inputStyle, styles.barcodeInput]}
@@ -321,7 +323,7 @@ export function LotEditFields({
       {locationType === 'market' ? (
         <>
           <View style={styles.row}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Hàng đặc biệt</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{tr('Hàng đặc biệt')}</Text>
             <Switch
               value={draft.isSpecial}
               onValueChange={(isSpecial) => set({ isSpecial })}
@@ -329,13 +331,13 @@ export function LotEditFields({
             />
           </View>
           <View style={styles.row}>
-            <Text style={[styles.rowLabel, { color: colors.text }]}>Giảm giá: {describeDiscount(lot)}</Text>
+            <Text style={[styles.rowLabel, { color: colors.text }]}>{tr('Giảm giá: {v}', { v: describeDiscount(lot) })}</Text>
             <TouchableOpacity
               style={[styles.discountBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
               onPress={() => setDiscountOpen(true)}
-              accessibilityLabel="Sửa giảm giá"
+              accessibilityLabel={tr('Sửa giảm giá')}
             >
-              <Text style={{ color: colors.text, fontWeight: '600' }}>Sửa</Text>
+              <Text style={{ color: colors.text, fontWeight: '600' }}>{tr('Sửa')}</Text>
             </TouchableOpacity>
           </View>
         </>
@@ -343,13 +345,13 @@ export function LotEditFields({
 
       <View style={styles.actions}>
         <TouchableOpacity style={[styles.action, { backgroundColor: colors.card }]} onPress={editor.close}>
-          <Text style={{ color: colors.sub }}>Huỷ</Text>
+          <Text style={{ color: colors.sub }}>{tr('Huỷ')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.action, { backgroundColor: colors.accent }]}
           onPress={() => void editor.save(lot, locationType)}
         >
-          <Text style={{ color: colors.card, fontWeight: '700' }}>Lưu</Text>
+          <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Lưu')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -359,7 +361,7 @@ export function LotEditFields({
             ? {
                 lotId: lot.id,
                 productName,
-                detail: `${lot.quantity_boxes} ${unit}${lot.expiry_date ? ` · Hạn ${isoExpiryToDisplay(lot.expiry_date)}` : ''}`,
+                detail: `${lot.quantity_boxes} ${qtyUnitForLocationType(locationType, lot.quantity_boxes)}${lot.expiry_date ? tr(' · Hạn {v}', { v: isoExpiryToDisplay(lot.expiry_date) }) : ''}`,
                 lot,
                 suggestion: suggestDiscount({ lot, product: lot.product, locationType, levels }),
               }

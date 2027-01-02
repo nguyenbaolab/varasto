@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import ConfigErrorScreen from './ConfigErrorScreen'
+import { tr } from '../utils/i18n'
 
 type Props = { children: ReactNode }
 type State = { hasError: boolean; message: string }
@@ -11,7 +12,7 @@ export default class StartupErrorBoundary extends Component<Props, State> {
   static getDerivedStateFromError(error: Error): State {
     return {
       hasError: true,
-      message: error?.message || 'Lỗi không xác định',
+      message: error?.message || tr('Lỗi không xác định'),
     }
   }
 
@@ -25,9 +26,9 @@ export default class StartupErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <ConfigErrorScreen
-          title="Ứng dụng gặp lỗi"
+          title={tr('Ứng dụng gặp lỗi')}
           message={this.state.message}
-          hint="Thử cài lại bản APK mới nhất. Nếu vẫn lỗi, gửi ảnh màn hình này cho quản trị."
+          hint={tr('Thử cài lại bản APK mới nhất. Nếu vẫn lỗi, gửi ảnh màn hình này cho quản trị.')}
         />
       )
     }

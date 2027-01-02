@@ -8,6 +8,7 @@ import {
   trackedExpiryStatus,
   type ExpiryStatus,
 } from './lotStatus'
+import { tr } from './i18n'
 
 export { toLocalISODate } from './lotStatus'
 
@@ -20,8 +21,8 @@ export type ExpiryModeCounts = {
 /** Formats "X lô (kho) · Y lô (siêu thị)", omitting zero parts; null when both are 0. */
 export function formatWhMarketLabel(warehouse: number, market: number): string | null {
   const parts: string[] = []
-  if (warehouse > 0) parts.push(`${warehouse} lô (kho)`)
-  if (market > 0) parts.push(`${market} lô (siêu thị)`)
+  if (warehouse > 0) parts.push(tr('{warehouse} lô (kho)', { warehouse }))
+  if (market > 0) parts.push(tr('{market} lô (siêu thị)', { market }))
   return parts.length > 0 ? parts.join(' · ') : null
 }
 

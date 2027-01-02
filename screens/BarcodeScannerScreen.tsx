@@ -8,6 +8,7 @@ import { useWarehouseStore } from '../stores/warehouseStore'
 import { Product } from '../types'
 import { tabsParamsForReturnTabMain, tabsParamsForProductDetail } from '../lib/tabNavigation'
 import { useIsReadOnly } from '../stores/authStore'
+import { tr, useLang } from '../utils/i18n'
 
 type BarcodeScannerParams = {
   mode?: 'search' | 'locate'
@@ -38,6 +39,7 @@ function scheduleDismissModal(navigation: RootNav) {
 }
 
 export default function BarcodeScannerScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const {
@@ -105,7 +107,7 @@ export default function BarcodeScannerScreen() {
     processingRef.current = false
     const buttons: Parameters<typeof Alert.alert>[2] = [
       {
-        text: 'Thử lại',
+        text: tr('Thử lại'),
         onPress: () => {
           processingRef.current = false
           setIsScanLocked(false)
@@ -114,7 +116,7 @@ export default function BarcodeScannerScreen() {
     ]
     if (!isReadOnly) {
       buttons.push({
-        text: 'Thêm thủ công',
+        text: tr('Thêm thủ công'),
         onPress: () => {
           navigateTabsThenCloseModal({
             screen: effectiveReturnTab,
@@ -127,7 +129,7 @@ export default function BarcodeScannerScreen() {
       })
     }
     buttons.push({
-      text: 'Huỷ',
+      text: tr('Huỷ'),
       style: 'cancel',
       onPress: () => {
         processingRef.current = false
@@ -136,10 +138,10 @@ export default function BarcodeScannerScreen() {
       },
     })
     Alert.alert(
-      'Không tìm thấy mã vạch',
+      tr('Không tìm thấy mã vạch'),
       isReadOnly
-        ? 'Mã vạch lô này chưa có trong hệ thống. Bạn có thể thử lại hoặc huỷ.'
-        : 'Mã vạch lô này chưa có trong hệ thống. Bạn có thể thử lại, thêm thủ công hoặc huỷ.',
+        ? tr('Mã vạch lô này chưa có trong hệ thống. Bạn có thể thử lại hoặc huỷ.')
+        : tr('Mã vạch lô này chưa có trong hệ thống. Bạn có thể thử lại, thêm thủ công hoặc huỷ.'),
       [
         ...buttons,
       ],
@@ -151,24 +153,24 @@ export default function BarcodeScannerScreen() {
     processingRef.current = false
     const message =
       totalStock === 0
-        ? `${product.name} hiện không còn lô nào trong kho.`
-        : `${product.name} không có lô nào với mã vạch này, nhưng vẫn còn ${totalStock} ${qtyUnit} ở lô khác.`
+        ? tr('{name} hiện không còn lô nào trong kho.', { name: product.name })
+        : tr('{name} không có lô nào với mã vạch này, nhưng vẫn còn {totalStock} {qtyUnit} ở lô khác.', { name: product.name, totalStock, qtyUnit })
 
     const targetTab = returnTab || 'Products'
 
     Alert.alert(
-      'Hàng đã hết',
+      tr('Hàng đã hết'),
       message,
       [
         {
-          text: 'Xem chi tiết',
+          text: tr('Xem chi tiết'),
           onPress: () => {
             // KI-057 lần 2: state tường minh Main + ProductDetail — tránh stack cụt [ProductDetail]
             navigateTabsThenCloseModal(tabsParamsForProductDetail(targetTab, product.id))
           },
         },
         {
-          text: 'Đóng',
+          text: tr('Đóng'),
           style: 'cancel',
           onPress: () => {
             processingRef.current = false
@@ -318,7 +320,7 @@ export default function BarcodeScannerScreen() {
     return (
       <SafeAreaView style={[styles.center, { backgroundColor: colors.bg }]}>
         <ActivityIndicator color={colors.accent} />
-        <Text style={{ color: colors.sub, marginTop: 10 }}>Đang xin quyền camera...</Text>
+        <Text style={{ color: colors.sub, marginTop: 10 }}>{tr('Đang xin quyền camera...')}</Text>
       </SafeAreaView>
     )
   }
@@ -326,15 +328,15 @@ export default function BarcodeScannerScreen() {
   if (hasPermission === false) {
     return (
       <SafeAreaView style={[styles.center, { backgroundColor: colors.bg }]}>
-        <Text style={[styles.permissionTitle, { color: colors.text }]}>Không có quyền camera</Text>
+        <Text style={[styles.permissionTitle, { color: colors.text }]}>{tr('Không có quyền camera')}</Text>
         <Text style={[styles.permissionSub, { color: colors.sub }]}>
-          Vui lòng bật quyền camera để quét mã vạch.
+          {tr('Vui lòng bật quyền camera để quét mã vạch.')}
         </Text>
         <TouchableOpacity style={[styles.settingsBtn, { backgroundColor: colors.accent }]} onPress={() => Linking.openSettings()}>
-          <Text style={[styles.settingsBtnText, { color: colors.card }]}>Mở cài đặt</Text>
+          <Text style={[styles.settingsBtnText, { color: colors.card }]}>{tr('Mở cài đặt')}</Text>
         </TouchableOpacity>
         <TouchableOpacity style={[styles.closeFallbackBtn, { backgroundColor: colors.card }]} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     )
@@ -354,7 +356,7 @@ export default function BarcodeScannerScreen() {
       {successOverlay && (
         <View style={styles.successOverlay} pointerEvents="auto">
           <Text style={styles.successCheck}>✓</Text>
-          <Text style={styles.successTitle}>Đã đọc barcode</Text>
+          <Text style={styles.successTitle}>{tr('Đã đọc barcode')}</Text>
           <Text style={styles.successValue} numberOfLines={2}>
             {successOverlay.value}
           </Text>
@@ -369,16 +371,16 @@ export default function BarcodeScannerScreen() {
         <View style={styles.scanAreaWrap}>
           <Text style={styles.scanHint}>
             {mode === 'locate'
-              ? 'Quét mã vạch để định vị trong kho'
+              ? tr('Quét mã vạch để định vị trong kho')
               : addInventoryParams
-                ? 'Quét mã vạch để điền vào Thêm hàng'
-                : 'Đưa mã vạch vào khung'}
+                ? tr('Quét mã vạch để điền vào Thêm hàng')
+                : tr('Đưa mã vạch vào khung')}
           </Text>
           <View style={[styles.scanFrame, { borderColor: colors.accent }]} />
           {isSearching && (
             <View style={styles.loadingWrap}>
               <ActivityIndicator color={colors.accent} />
-              <Text style={[styles.loadingText, { color: colors.text }]}>Đang tìm sản phẩm...</Text>
+              <Text style={[styles.loadingText, { color: colors.text }]}>{tr('Đang tìm sản phẩm...')}</Text>
             </View>
           )}
         </View>

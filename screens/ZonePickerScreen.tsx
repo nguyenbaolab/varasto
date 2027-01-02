@@ -16,6 +16,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useThemeStore } from '../stores/themeStore'
 import type { Zone, ZoneCell } from '../types'
+import { tr, useLang } from '../utils/i18n'
 
 const CELL_SIZE = 56
 const DEFAULT_GRID = 6
@@ -64,6 +65,7 @@ function zoneBgColor(hex: string, opacity = 0.25): string {
 }
 
 export default function ZonePickerScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const route = useRoute()
   const {
@@ -148,13 +150,13 @@ export default function ZonePickerScreen() {
       markOwnMutation?.()
       const { error } = await updateInventoryEntry(entryId, { zone_id: targetZone.id, tier: targetTier })
       if (error) {
-        Alert.alert('Lỗi', error)
+        Alert.alert(tr('Lỗi'), error)
         return
       }
       setTierPickZone(null)
       navigation.goBack()
     } catch {
-      Alert.alert('Lỗi', 'Không thể chuyển lô. Vui lòng thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không thể chuyển lô. Vui lòng thử lại.'))
     } finally {
       setMoving(false)
     }
@@ -164,7 +166,7 @@ export default function ZonePickerScreen() {
     if (!entryId || !countTarget || !shownLot || moving) return
     const count = /^\d+$/.test(units.trim()) ? Number(units.trim()) : 0
     if (count < 1) {
-      Alert.alert('Chưa nhập số lượng', 'Nhập số sản phẩm đang mang ra quầy.')
+      Alert.alert(tr('Chưa nhập số lượng'), tr('Nhập số sản phẩm đang mang ra quầy.'))
       return
     }
     setMoving(true)
@@ -179,10 +181,10 @@ export default function ZonePickerScreen() {
       setCountTarget(null)
       navigation.goBack()
     } else if (result.status === 'error') {
-      Alert.alert('Lỗi', 'Không thể chuyển lô. Vui lòng thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không thể chuyển lô. Vui lòng thử lại.'))
     } else {
       setCountTarget(null)
-      Alert.alert('Chưa chuyển', 'Lô này vừa được thay đổi hoặc đã hết hàng. Kiểm tra lại.')
+      Alert.alert(tr('Chưa chuyển'), tr('Lô này vừa được thay đổi hoặc đã hết hàng. Kiểm tra lại.'))
       navigation.goBack()
     }
   }
@@ -195,12 +197,12 @@ export default function ZonePickerScreen() {
     }
     const sameZone = targetZone.id === sourceZoneId
     const message = sameZone
-      ? `Chuyển lô sang tầng ${targetTier} trong zone «${targetZone.name}»?`
-      : `Chuyển lô sang «${targetZone.name}» — tầng ${targetTier}?`
-    Alert.alert('Xác nhận chuyển lô', message, [
-      { text: 'Huỷ', style: 'cancel' },
+      ? tr('Chuyển lô sang tầng {targetTier} trong zone «{name}»?', { targetTier, name: targetZone.name })
+      : tr('Chuyển lô sang «{name}» — tầng {targetTier}?', { name: targetZone.name, targetTier })
+    Alert.alert(tr('Xác nhận chuyển lô'), message, [
+      { text: tr('Huỷ'), style: 'cancel' },
       {
-        text: 'Xác nhận',
+        text: tr('Xác nhận'),
         onPress: () => void confirmMove(targetZone, targetTier),
       },
     ])
@@ -267,7 +269,7 @@ export default function ZonePickerScreen() {
               </Text>
             ) : null}
             {isSource && isCenter ? (
-              <Text style={[styles.sourceBadge, { color: colors.sub }]}>đang ở</Text>
+              <Text style={[styles.sourceBadge, { color: colors.sub }]}>{tr('đang ở')}</Text>
             ) : null}
           </TouchableOpacity>,
         )
@@ -294,10 +296,10 @@ export default function ZonePickerScreen() {
           onPress={() => navigation.goBack()}
           disabled={moving}
         >
-          <Text style={{ color: colors.sub }}>← Huỷ</Text>
+          <Text style={{ color: colors.sub }}>{tr('← Huỷ')}</Text>
         </TouchableOpacity>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          {toMarket ? 'Mang ra quầy' : 'Chọn zone đích'}
+          {toMarket ? tr('Mang ra quầy') : tr('Chọn zone đích')}
         </Text>
         <View style={styles.headerSpacer} />
       </View>
@@ -305,11 +307,11 @@ export default function ZonePickerScreen() {
       <Text style={[styles.hint, { color: colors.sub }]}>
         {toMarket
           ? locationZones.length > 0
-            ? 'Chạm zone ở siêu thị để đặt lô này.'
+            ? tr('Chạm zone ở siêu thị để đặt lô này.')
             : loading
               ? ''
-              : 'Siêu thị chưa có zone. Tạo zone ở tab Kho (chế độ Siêu thị).'
-          : 'Zone đang chứa lô được viền đậm. Tap zone trống / đích để chuyển.'}
+              : tr('Siêu thị chưa có zone. Tạo zone ở tab Kho (chế độ Siêu thị).')
+          : tr('Zone đang chứa lô được viền đậm. Tap zone trống / đích để chuyển.')}
       </Text>
 
       {toMarket && markets.length > 1 ? (
@@ -359,11 +361,10 @@ export default function ZonePickerScreen() {
         <View style={styles.countOverlay}>
           <View style={[styles.countBox, { backgroundColor: colors.card }]}>
             <Text style={[styles.modalTitle, { color: colors.text }]}>
-              Chuyển cả lô ra «{countTarget?.zone.name}» — tầng {countTarget?.tier}
+              {tr('Chuyển cả lô ra «{name}» — tầng {tier}', { name: countTarget?.zone.name, tier: countTarget?.tier })}
             </Text>
             <Text style={{ color: colors.sub, fontSize: 13 }}>
-              Trong kho: {shownLot?.quantity_boxes ?? 0} thùng. Ở siêu thị tính theo sản phẩm: đếm và nhập số sản phẩm
-              mang ra. Chỉ mang một phần thì dùng «Thêm hàng» ở siêu thị rồi sửa số thùng trong kho.
+              {tr('Trong kho: {v} thùng. Ở siêu thị tính theo sản phẩm: đếm và nhập số sản phẩm mang ra. Chỉ mang một phần thì dùng «Thêm hàng» ở siêu thị rồi sửa số thùng trong kho.', { v: shownLot?.quantity_boxes ?? 0 })}
             </Text>
             <TextInput
               testID="market-units"
@@ -371,7 +372,7 @@ export default function ZonePickerScreen() {
               value={units}
               onChangeText={setUnits}
               keyboardType="number-pad"
-              placeholder="Số sản phẩm"
+              placeholder={tr('Số sản phẩm')}
               placeholderTextColor={colors.sub}
               maxLength={6}
               autoFocus
@@ -382,14 +383,14 @@ export default function ZonePickerScreen() {
                 onPress={() => setCountTarget(null)}
                 disabled={moving}
               >
-                <Text style={{ color: colors.text }}>Huỷ</Text>
+                <Text style={{ color: colors.text }}>{tr('Huỷ')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.countButton, { backgroundColor: colors.accent }]}
                 onPress={() => void confirmMarketMove()}
                 disabled={moving}
               >
-                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Xác nhận</Text>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{tr('Xác nhận')}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -409,7 +410,7 @@ export default function ZonePickerScreen() {
             onPress={(e) => e.stopPropagation()}
           >
             <Text style={[styles.modalTitle, { color: colors.text }]}>
-              Chọn tầng — {tierPickZone?.name ?? ''}
+              {tr('Chọn tầng — {v}', { v: tierPickZone?.name ?? '' })}
             </Text>
             {tierOptions.map((tierNum) => (
               <TouchableOpacity
@@ -423,14 +424,14 @@ export default function ZonePickerScreen() {
                   askConfirmMove(zone, tierNum)
                 }}
               >
-                <Text style={{ color: colors.text, fontSize: 15 }}>Tầng {tierNum}</Text>
+                <Text style={{ color: colors.text, fontSize: 15 }}>{tr('Tầng {tierNum}', { tierNum })}</Text>
               </TouchableOpacity>
             ))}
             <TouchableOpacity
               style={[styles.modalCancel, { backgroundColor: colors.bg }]}
               onPress={() => setTierPickZone(null)}
             >
-              <Text style={{ color: colors.sub }}>Huỷ</Text>
+              <Text style={{ color: colors.sub }}>{tr('Huỷ')}</Text>
             </TouchableOpacity>
           </Pressable>
         </Pressable>

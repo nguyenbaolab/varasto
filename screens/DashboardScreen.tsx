@@ -20,6 +20,7 @@ import { useWarehouseStore } from '../stores/warehouseStore'
 import { Location, Zone } from '../types'
 import { computeDashboardStats } from '../utils/dashboardStats'
 import { supabase } from '../lib/supabase'
+import { tr, useLang } from '../utils/i18n'
 
 const COLOR_OK = '#22C55E'
 const COLOR_WARN = '#FACC15'
@@ -40,6 +41,7 @@ type StatCard = {
 }
 
 export default function DashboardScreen() {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const today = useTodayKey()
@@ -174,11 +176,11 @@ export default function DashboardScreen() {
 
   const statCards: StatCard[] = useMemo(
     () => [
-      { key: 'totalProducts', label: 'Tổng sản phẩm', value: stats.totalProducts, color: colors.text },
-      { key: 'activeSku', label: 'SKU có lô', value: stats.activeSkuCount, color: COLOR_OK },
+      { key: 'totalProducts', label: tr('Tổng sản phẩm'), value: stats.totalProducts, color: colors.text },
+      { key: 'activeSku', label: tr('SKU có lô'), value: stats.activeSkuCount, color: COLOR_OK },
       {
         key: 'outOfStock',
-        label: 'SP hết hàng',
+        label: tr('SP hết hàng'),
         value: stats.outOfStockProducts,
         color: COLOR_DANGER,
         onPress: () =>
@@ -186,7 +188,7 @@ export default function DashboardScreen() {
       },
       {
         key: 'lowStock',
-        label: 'SP sắp hết',
+        label: tr('SP sắp hết'),
         value: stats.lowStockProducts,
         color: COLOR_WARN,
         onPress: () =>
@@ -194,7 +196,7 @@ export default function DashboardScreen() {
       },
       {
         key: 'expiredLots',
-        label: 'Lô quá hạn',
+        label: tr('Lô quá hạn'),
         value: stats.expiredLots,
         color: COLOR_DANGER,
         onPress: () =>
@@ -202,7 +204,7 @@ export default function DashboardScreen() {
       },
       {
         key: 'todayLots',
-        label: 'Lô hết hạn hôm nay',
+        label: tr('Lô hết hạn hôm nay'),
         value: stats.todayLots,
         color: COLOR_TODAY,
         onPress: () =>
@@ -210,7 +212,7 @@ export default function DashboardScreen() {
       },
       {
         key: 'warningLots',
-        label: 'Lô sắp hết hạn',
+        label: tr('Lô sắp hết hạn'),
         value: stats.warningLots,
         color: COLOR_WARN,
         onPress: () =>
@@ -218,7 +220,7 @@ export default function DashboardScreen() {
       },
       {
         key: 'discontinued',
-        label: 'Không nhập nữa',
+        label: tr('Không nhập nữa'),
         value: stats.discontinuedProducts,
         color: colors.text,
         onPress: () =>
@@ -227,29 +229,29 @@ export default function DashboardScreen() {
             params: { showDiscontinued: Date.now() },
           }),
       },
-      { key: 'locations', label: 'Tổng số kho', value: stats.locationCount, color: COLOR_OK },
+      { key: 'locations', label: tr('Tổng số kho'), value: stats.locationCount, color: COLOR_OK },
     ],
-    [stats, colors.text, navigateToNotifications, navigation],
+    [stats, colors.text, navigateToNotifications, navigation, lang],
   )
 
   const stockPieSlices: PieSlice[] = useMemo(
     () => [
-      { label: '🟢 Còn hàng bình thường', value: stats.stockPie.normal, color: COLOR_OK },
-      { label: '🟡 Sắp hết', value: stats.stockPie.low, color: COLOR_WARN },
-      { label: '🔴 Hết hàng', value: stats.stockPie.out, color: COLOR_DANGER },
+      { label: tr('🟢 Còn hàng bình thường'), value: stats.stockPie.normal, color: COLOR_OK },
+      { label: tr('🟡 Sắp hết'), value: stats.stockPie.low, color: COLOR_WARN },
+      { label: tr('🔴 Hết hàng'), value: stats.stockPie.out, color: COLOR_DANGER },
     ],
-    [stats.stockPie],
+    [stats.stockPie, lang],
   )
 
   const expiryPieSlices: PieSlice[] = useMemo(
     () => [
-      { label: '🟢 Còn hạn', value: stats.expiryPie.ok, color: COLOR_OK },
-      { label: '🟡 Sắp hết hạn', value: stats.expiryPie.warning, color: COLOR_WARN },
-      { label: '🟠 Hết hạn hôm nay', value: stats.expiryPie.today, color: COLOR_TODAY },
-      { label: '🔴 Quá hạn', value: stats.expiryPie.expired, color: COLOR_DANGER },
-      { label: '⚪ Không có hạn', value: stats.expiryPie.noExpiry, color: COLOR_NEUTRAL },
+      { label: tr('🟢 Còn hạn'), value: stats.expiryPie.ok, color: COLOR_OK },
+      { label: tr('🟡 Sắp hết hạn'), value: stats.expiryPie.warning, color: COLOR_WARN },
+      { label: tr('🟠 Hết hạn hôm nay'), value: stats.expiryPie.today, color: COLOR_TODAY },
+      { label: tr('🔴 Quá hạn'), value: stats.expiryPie.expired, color: COLOR_DANGER },
+      { label: tr('⚪ Không có hạn'), value: stats.expiryPie.noExpiry, color: COLOR_NEUTRAL },
     ],
-    [stats.expiryPie],
+    [stats.expiryPie, lang],
   )
 
   const refreshData = useCallback(async (source: 'realtime' | 'manual' = 'manual') => {
@@ -352,7 +354,7 @@ export default function DashboardScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Text style={[styles.backText, { color: colors.accent }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Tổng quan kho</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Tổng quan kho')}</Text>
         {isRefreshing ? <ActivityIndicator size="small" color={colors.accent} /> : <View style={styles.backBtn} />}
       </View>
 
@@ -410,7 +412,7 @@ export default function DashboardScreen() {
               onPress={() => setPieMode('stock')}
             >
               <Text style={{ color: colors.text, fontSize: 13, fontWeight: pieMode === 'stock' ? '700' : '500' }}>
-                Theo số lượng
+                {tr('Theo số lượng')}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -424,7 +426,7 @@ export default function DashboardScreen() {
               onPress={() => setPieMode('expiry')}
             >
               <Text style={{ color: colors.text, fontSize: 13, fontWeight: pieMode === 'expiry' ? '700' : '500' }}>
-                Theo hạn sử dụng
+                {tr('Theo hạn sử dụng')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -440,7 +442,7 @@ export default function DashboardScreen() {
           onPress={() => navigation.navigate('LossReport', { filterLocationId })}
           activeOpacity={0.75}
         >
-          <Text style={[styles.filterBtnText, { color: colors.text }]}>🗑️ Báo cáo thất thoát</Text>
+          <Text style={[styles.filterBtnText, { color: colors.text }]}>{tr('🗑️ Báo cáo thất thoát')}</Text>
           <Text style={{ color: colors.sub }}>›</Text>
         </TouchableOpacity>
       </ScrollView>

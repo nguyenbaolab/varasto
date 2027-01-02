@@ -1,4 +1,5 @@
 export const Platform = { OS: 'android' }
+export const I18nManager = { getConstants: () => ({ localeIdentifier: 'vi_VN' }) }
 
 const listeners = new Set()
 export const AppState = {

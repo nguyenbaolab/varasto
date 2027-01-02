@@ -25,6 +25,7 @@ import { pickImage, uploadNoteImage } from '../utils/imageUtils'
 import type { InternalNote, InternalNoteFolder, Product } from '../types'
 import ImageViewerModal from '../components/ImageViewerModal'
 import ProductImage from '../components/ProductImage'
+import { tr, useLang } from '../utils/i18n'
 
 /** Format created_at ISO → DD/MM/YYYY HH:mm */
 function formatNoteDate(iso: string): string {
@@ -39,6 +40,7 @@ const TTL_INTERNAL_NOTES_SCREEN = 'internalNotesScreen'
 const FOCUS_FETCH_TTL_MS = 30_000
 
 export default function InternalNotesScreen() {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
@@ -175,9 +177,9 @@ export default function InternalNotesScreen() {
   }
 
   function handlePickNoteImage(onDone: (uri: string) => void) {
-    Alert.alert('Thêm ảnh', 'Chọn nguồn ảnh', [
+    Alert.alert(tr('Thêm ảnh'), tr('Chọn nguồn ảnh'), [
       {
-        text: 'Chụp ảnh',
+        text: tr('Chụp ảnh'),
         onPress: () => {
           void (async () => {
             const uri = await pickImage('camera')
@@ -186,7 +188,7 @@ export default function InternalNotesScreen() {
         },
       },
       {
-        text: 'Thư viện',
+        text: tr('Thư viện'),
         onPress: () => {
           void (async () => {
             const uri = await pickImage('library')
@@ -194,7 +196,7 @@ export default function InternalNotesScreen() {
           })()
         },
       },
-      { text: 'Huỷ', style: 'cancel' },
+      { text: tr('Huỷ'), style: 'cancel' },
     ])
   }
 
@@ -204,14 +206,14 @@ export default function InternalNotesScreen() {
   ) {
     return (
       <>
-        <Text style={[styles.label, { color: colors.sub }]}>Ảnh đính kèm</Text>
+        <Text style={[styles.label, { color: colors.sub }]}>{tr('Ảnh đính kèm')}</Text>
         {imageUri ? (
           <View style={styles.noteImageWrap}>
             <TouchableOpacity onPress={() => setZoomImageUrl(imageUri)}>
               <ProductImage uri={imageUri} style={styles.noteImagePreview} />
             </TouchableOpacity>
             <TouchableOpacity style={styles.removeImageBtn} onPress={() => onSet(null)}>
-              <Text style={{ color: colors.sub, fontSize: 12 }}>✕ Xoá ảnh</Text>
+              <Text style={{ color: colors.sub, fontSize: 12 }}>{tr('✕ Xoá ảnh')}</Text>
             </TouchableOpacity>
           </View>
         ) : (
@@ -220,7 +222,7 @@ export default function InternalNotesScreen() {
             onPress={() => handlePickNoteImage((uri) => onSet(uri))}
           >
             <Text style={{ fontSize: 22 }}>📷</Text>
-            <Text style={[styles.addImageText, { color: colors.sub }]}>Thêm ảnh</Text>
+            <Text style={[styles.addImageText, { color: colors.sub }]}>{tr('Thêm ảnh')}</Text>
           </TouchableOpacity>
         )}
       </>
@@ -269,7 +271,7 @@ export default function InternalNotesScreen() {
   function noteDisplayName(note: InternalNote): string {
     if (note.product_id && note.product?.name) return note.product.name
     if (note.custom_product_name?.trim()) return note.custom_product_name.trim()
-    return 'Sản phẩm không xác định'
+    return tr('Sản phẩm không xác định')
   }
 
   function resetCreateForm() {
@@ -333,7 +335,7 @@ export default function InternalNotesScreen() {
   async function handleFolderSave() {
     const name = folderNameInput.trim()
     if (!name) {
-      Alert.alert('Không hợp lệ', 'Tên folder không được để trống.')
+      Alert.alert(tr('Không hợp lệ'), tr('Tên folder không được để trống.'))
       return
     }
     setSaving(true)
@@ -341,7 +343,7 @@ export default function InternalNotesScreen() {
       if (editingFolder) {
         const { error } = await updateInternalNoteFolder(editingFolder.id, name)
         if (error) {
-          Alert.alert('Lỗi', error)
+          Alert.alert(tr('Lỗi'), error)
           return
         }
         if (selectedFolder?.id === editingFolder.id) {
@@ -350,7 +352,7 @@ export default function InternalNotesScreen() {
       } else {
         const { error } = await addInternalNoteFolder(name)
         if (error) {
-          Alert.alert('Lỗi', error)
+          Alert.alert(tr('Lỗi'), error)
           return
         }
       }
@@ -362,18 +364,18 @@ export default function InternalNotesScreen() {
 
   function confirmDeleteFolder(folder: InternalNoteFolder) {
     Alert.alert(
-      'Xóa folder?',
-      'Xóa folder này? Các ghi chú bên trong sẽ chuyển về Chung.',
+      tr('Xóa folder?'),
+      tr('Xóa folder này? Các ghi chú bên trong sẽ chuyển về Chung.'),
       [
-        { text: 'Huỷ', style: 'cancel' },
+        { text: tr('Huỷ'), style: 'cancel' },
         {
-          text: 'Xóa',
+          text: tr('Xóa'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
               const { error } = await deleteInternalNoteFolder(folder.id)
               if (error) {
-                Alert.alert('Lỗi', error)
+                Alert.alert(tr('Lỗi'), error)
                 return
               }
               if (selectedFolder?.id === folder.id) setSelectedFolder(null)
@@ -399,7 +401,7 @@ export default function InternalNotesScreen() {
         folderId: createFolderId,
       })
       if (result.error || !result.note) {
-        Alert.alert('Lỗi', result.error ?? 'Không thể tạo ghi chú.')
+        Alert.alert(tr('Lỗi'), result.error ?? tr('Không thể tạo ghi chú.'))
         return
       }
       let pictureLost = false
@@ -414,7 +416,7 @@ export default function InternalNotesScreen() {
       // The note exists either way, so the form closes to avoid creating it twice.
       closeCreateModal()
       if (pictureLost) {
-        Alert.alert('Chưa lưu được ảnh', 'Ghi chú đã được tạo nhưng chưa có ảnh. Mở ghi chú để thêm lại.')
+        Alert.alert(tr('Chưa lưu được ảnh'), tr('Ghi chú đã được tạo nhưng chưa có ảnh. Mở ghi chú để thêm lại.'))
       }
     } finally {
       setSaving(false)
@@ -437,7 +439,7 @@ export default function InternalNotesScreen() {
           try {
             imageUrlParam = await uploadNoteImage(editNote.id, editImageUri)
           } catch {
-            Alert.alert('Lỗi', 'Không thể upload ảnh ghi chú.')
+            Alert.alert(tr('Lỗi'), tr('Không thể upload ảnh ghi chú.'))
             return
           }
         } else {
@@ -457,7 +459,7 @@ export default function InternalNotesScreen() {
         editFolderId,
       )
       if (error) {
-        Alert.alert('Lỗi', error)
+        Alert.alert(tr('Lỗi'), error)
         return
       }
       closeEditModal()
@@ -469,15 +471,15 @@ export default function InternalNotesScreen() {
 
   function confirmDelete(note: InternalNote) {
     const name = noteDisplayName(note)
-    Alert.alert('Xóa ghi chú?', `Xóa ghi chú cho «${name}»?`, [
-      { text: 'Huỷ', style: 'cancel' },
+    Alert.alert(tr('Xóa ghi chú?'), tr('Xóa ghi chú cho «{name}»?', { name }), [
+      { text: tr('Huỷ'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: () => {
           void (async () => {
             const { error } = await deleteInternalNote(note.id)
-            if (error) Alert.alert('Lỗi', error)
+            if (error) Alert.alert(tr('Lỗi'), error)
           })()
         },
       },
@@ -489,9 +491,9 @@ export default function InternalNotesScreen() {
   }
 
   async function handlePickCardNoteImage(note: InternalNote) {
-    Alert.alert('Thêm ảnh', 'Chọn nguồn ảnh', [
+    Alert.alert(tr('Thêm ảnh'), tr('Chọn nguồn ảnh'), [
       {
-        text: 'Chụp ảnh',
+        text: tr('Chụp ảnh'),
         onPress: () => {
           void (async () => {
             const uri = await pickImage('camera')
@@ -499,15 +501,15 @@ export default function InternalNotesScreen() {
             try {
               const url = await uploadNoteImage(note.id, uri)
               const { error } = await updateInternalNote(note.id, note.reason, url)
-              if (error) Alert.alert('Lỗi', error)
+              if (error) Alert.alert(tr('Lỗi'), error)
             } catch {
-              Alert.alert('Lỗi', 'Không thể upload ảnh.')
+              Alert.alert(tr('Lỗi'), tr('Không thể upload ảnh.'))
             }
           })()
         },
       },
       {
-        text: 'Thư viện',
+        text: tr('Thư viện'),
         onPress: () => {
           void (async () => {
             const uri = await pickImage('library')
@@ -515,14 +517,14 @@ export default function InternalNotesScreen() {
             try {
               const url = await uploadNoteImage(note.id, uri)
               const { error } = await updateInternalNote(note.id, note.reason, url)
-              if (error) Alert.alert('Lỗi', error)
+              if (error) Alert.alert(tr('Lỗi'), error)
             } catch {
-              Alert.alert('Lỗi', 'Không thể upload ảnh.')
+              Alert.alert(tr('Lỗi'), tr('Không thể upload ảnh.'))
             }
           })()
         },
       },
-      { text: 'Huỷ', style: 'cancel' },
+      { text: tr('Huỷ'), style: 'cancel' },
     ])
   }
 
@@ -530,15 +532,15 @@ export default function InternalNotesScreen() {
     if (!canWrite || folder.is_default) return
     Alert.alert(folder.name, undefined, [
       {
-        text: 'Sửa tên',
+        text: tr('Sửa tên'),
         onPress: () => openEditFolderModal(folder),
       },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: () => confirmDeleteFolder(folder),
       },
-      { text: 'Huỷ', style: 'cancel' },
+      { text: tr('Huỷ'), style: 'cancel' },
     ])
   }
 
@@ -604,7 +606,7 @@ export default function InternalNotesScreen() {
             </Text>
             {isCustomOnly ? (
               <Text style={[styles.customHint, { color: colors.sub }]}>
-                Sản phẩm chưa có trong hệ thống
+                {tr('Sản phẩm chưa có trong hệ thống')}
               </Text>
             ) : null}
             <Text style={[styles.reason, { color: colors.text }]}>{item.reason}</Text>
@@ -649,7 +651,7 @@ export default function InternalNotesScreen() {
         </View>
       )
     },
-    [colors, canWrite, navigation, deleteInternalNote, updateInternalNote],
+    [colors, canWrite, navigation, deleteInternalNote, updateInternalNote, lang],
   )
 
   const showFolderTier = selectedFolder === null
@@ -668,7 +670,7 @@ export default function InternalNotesScreen() {
             </TouchableOpacity>
           ) : null}
           <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-            {selectedFolder ? selectedFolder.name : '📝 Ghi chú'}
+            {selectedFolder ? selectedFolder.name : tr('📝 Ghi chú')}
           </Text>
         </View>
         <View style={styles.headerRight}>
@@ -681,7 +683,7 @@ export default function InternalNotesScreen() {
             style={[styles.backBtn, { backgroundColor: colors.card }]}
             onPress={() => navigation.goBack()}
           >
-            <Text style={{ color: colors.sub }}>← Đóng</Text>
+            <Text style={{ color: colors.sub }}>{tr('← Đóng')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -693,7 +695,7 @@ export default function InternalNotesScreen() {
           </View>
         ) : internalNoteFolders.length === 0 ? (
           <View style={styles.emptyWrap}>
-            <Text style={{ color: colors.sub }}>Chưa có folder nào</Text>
+            <Text style={{ color: colors.sub }}>{tr('Chưa có folder nào')}</Text>
           </View>
         ) : (
           <FlatList
@@ -710,7 +712,7 @@ export default function InternalNotesScreen() {
                   marginBottom: 8,
                 }}
               >
-                Giữ ngón tay lên thư mục để đổi tên hoặc xóa
+                {tr('Giữ ngón tay lên thư mục để đổi tên hoặc xóa')}
               </Text>
             }
           />
@@ -721,7 +723,7 @@ export default function InternalNotesScreen() {
         </View>
       ) : folderNotes.length === 0 ? (
         <View style={styles.emptyWrap}>
-          <Text style={{ color: colors.sub }}>Chưa có ghi chú nào trong folder này</Text>
+          <Text style={{ color: colors.sub }}>{tr('Chưa có ghi chú nào trong folder này')}</Text>
         </View>
       ) : (
         <FlatList
@@ -764,7 +766,7 @@ export default function InternalNotesScreen() {
             onPress={(e) => e.stopPropagation()}
           >
             <Text style={[styles.modalTitle, { color: colors.text }]}>
-              {editingFolder ? 'Sửa folder' : 'Thêm folder'}
+              {editingFolder ? tr('Sửa folder') : tr('Thêm folder')}
             </Text>
             <TextInput
               style={[
@@ -773,7 +775,7 @@ export default function InternalNotesScreen() {
               ]}
               value={folderNameInput}
               onChangeText={setFolderNameInput}
-              placeholder="Tên folder…"
+              placeholder={tr('Tên folder…')}
               placeholderTextColor={colors.sub}
               autoFocus
             />
@@ -783,7 +785,7 @@ export default function InternalNotesScreen() {
                 onPress={closeFolderModal}
                 disabled={saving}
               >
-                <Text style={{ color: colors.sub }}>Huỷ</Text>
+                <Text style={{ color: colors.sub }}>{tr('Huỷ')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[
@@ -797,7 +799,7 @@ export default function InternalNotesScreen() {
                 disabled={!folderNameInput.trim() || saving}
               >
                 <Text style={{ color: colors.card, fontWeight: '600' }}>
-                  {saving ? 'Đang lưu...' : 'Lưu'}
+                  {saving ? tr('Đang lưu...') : tr('Lưu')}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -818,11 +820,11 @@ export default function InternalNotesScreen() {
                 showsVerticalScrollIndicator={false}
                 bounces={false}
               >
-                <Text style={[styles.modalTitle, { color: colors.text }]}>Thêm ghi chú</Text>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{tr('Thêm ghi chú')}</Text>
 
                 {renderFolderPicker(createFolderId, setCreateFolderId)}
 
-                <Text style={[styles.label, { color: colors.sub }]}>Sản phẩm *</Text>
+                <Text style={[styles.label, { color: colors.sub }]}>{tr('Sản phẩm *')}</Text>
                 {selectedProduct ? (
                   <View style={[styles.selectedProductRow, { borderColor: colors.border, backgroundColor: colors.bg }]}>
                     {selectedProduct.image_url ? (
@@ -865,7 +867,7 @@ export default function InternalNotesScreen() {
                       ]}
                       value={productQuery}
                       onChangeText={setProductQuery}
-                      placeholder="Gõ tên sản phẩm..."
+                      placeholder={tr('Gõ tên sản phẩm...')}
                       placeholderTextColor={colors.sub}
                       autoFocus
                     />
@@ -893,11 +895,11 @@ export default function InternalNotesScreen() {
                     ) : null}
                     {productQuery.trim().length > 0 && productSuggestions.length === 0 ? (
                       <Text style={[styles.hint, { color: colors.sub }]}>
-                        Không khớp SP có sẵn — sẽ lưu tên tự do.
+                        {tr('Không khớp SP có sẵn — sẽ lưu tên tự do.')}
                       </Text>
                     ) : productQuery.trim().length > 0 && !selectedProduct ? (
                       <Text style={[styles.hint, { color: colors.sub }]}>
-                        Chọn gợi ý hoặc lưu tên đã gõ.
+                        {tr('Chọn gợi ý hoặc lưu tên đã gõ.')}
                       </Text>
                     ) : null}
                   </>
@@ -905,7 +907,7 @@ export default function InternalNotesScreen() {
 
                 {renderNoteImagePicker(createImageUri, setCreateImageUri)}
 
-                <Text style={[styles.label, { color: colors.sub }]}>Lý do / ghi chú *</Text>
+                <Text style={[styles.label, { color: colors.sub }]}>{tr('Lý do / ghi chú *')}</Text>
                 <TextInput
                   style={[
                     styles.input,
@@ -914,7 +916,7 @@ export default function InternalNotesScreen() {
                   ]}
                   value={createReason}
                   onChangeText={setCreateReason}
-                  placeholder="Nhập lý do / ghi chú..."
+                  placeholder={tr('Nhập lý do / ghi chú...')}
                   placeholderTextColor={colors.sub}
                   multiline
                   textAlignVertical="top"
@@ -926,7 +928,7 @@ export default function InternalNotesScreen() {
                     onPress={closeCreateModal}
                     disabled={saving}
                   >
-                    <Text style={{ color: colors.sub }}>Huỷ</Text>
+                    <Text style={{ color: colors.sub }}>{tr('Huỷ')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[
@@ -937,7 +939,7 @@ export default function InternalNotesScreen() {
                     disabled={!canSaveCreate}
                   >
                     <Text style={{ color: colors.card, fontWeight: '600' }}>
-                      {saving || uploadingImage ? 'Đang lưu...' : 'Lưu'}
+                      {saving || uploadingImage ? tr('Đang lưu...') : tr('Lưu')}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -956,9 +958,9 @@ export default function InternalNotesScreen() {
           >
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
               <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>Sửa ghi chú</Text>
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{tr('Sửa ghi chú')}</Text>
                 {renderFolderPicker(editFolderId, setEditFolderId)}
-                <Text style={[styles.label, { color: colors.sub }]}>Sản phẩm</Text>
+                <Text style={[styles.label, { color: colors.sub }]}>{tr('Sản phẩm||1')}</Text>
                 <TextInput
                   style={[
                     styles.input,
@@ -975,7 +977,7 @@ export default function InternalNotesScreen() {
                       setEditSelectedProduct(null)
                     }
                   }}
-                  placeholder="Tên sản phẩm hoặc tìm từ danh sách..."
+                  placeholder={tr('Tên sản phẩm hoặc tìm từ danh sách...')}
                   placeholderTextColor={colors.sub}
                 />
                 {editProductSuggestions.length > 0 ? (
@@ -1003,7 +1005,7 @@ export default function InternalNotesScreen() {
                   </View>
                 ) : null}
                 {renderNoteImagePicker(editImageUri, setEditImageUri)}
-                <Text style={[styles.label, { color: colors.sub }]}>Lý do / ghi chú *</Text>
+                <Text style={[styles.label, { color: colors.sub }]}>{tr('Lý do / ghi chú *')}</Text>
                 <TextInput
                   style={[
                     styles.input,
@@ -1012,7 +1014,7 @@ export default function InternalNotesScreen() {
                   ]}
                   value={editReason}
                   onChangeText={setEditReason}
-                  placeholder="Nhập lý do / ghi chú..."
+                  placeholder={tr('Nhập lý do / ghi chú...')}
                   placeholderTextColor={colors.sub}
                   multiline
                   textAlignVertical="top"
@@ -1024,7 +1026,7 @@ export default function InternalNotesScreen() {
                     onPress={closeEditModal}
                     disabled={saving}
                   >
-                    <Text style={{ color: colors.sub }}>Huỷ</Text>
+                    <Text style={{ color: colors.sub }}>{tr('Huỷ')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[
@@ -1049,7 +1051,7 @@ export default function InternalNotesScreen() {
                     }
                   >
                     <Text style={{ color: colors.card, fontWeight: '600' }}>
-                      {saving || uploadingImage ? 'Đang lưu...' : 'Lưu'}
+                      {saving || uploadingImage ? tr('Đang lưu...') : tr('Lưu')}
                     </Text>
                   </TouchableOpacity>
                 </View>

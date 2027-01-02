@@ -5,6 +5,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useShallow } from 'zustand/react/shallow'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { useThemeStore } from '../stores/themeStore'
+import LanguageToggle from '../components/LanguageToggle'
 import { useWarningStore } from '../stores/warningStore'
 import { useDiscountSettingsStore } from '../stores/discountSettingsStore'
 import { supabase } from '../lib/supabase'
@@ -17,6 +18,7 @@ import {
   isBiometricEnabled,
   saveBiometricCredentials,
 } from '../lib/biometricAuth'
+import { tr, useLang } from '../utils/i18n'
 
 /** B13 — keys TTL trong warehouseStore.fetchTimestamps (2 nhóm riêng) */
 const TTL_SETTINGS_SUBTITLES = 'settingsSubtitles'
@@ -24,6 +26,7 @@ const TTL_SETTINGS_MAIN = 'settingsMain'
 const FOCUS_FETCH_TTL_MS = 30_000
 
 export default function SettingsScreen() {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const {
     fetchLocations,
@@ -60,37 +63,37 @@ export default function SettingsScreen() {
   const latestAuditEntry = useWarehouseStore((s) => s.latestAuditEntry)
 
   const categorySummary = useMemo(
-    () => `${productCategoriesL1.length} nhóm · ${productCategoriesL2.length} loại`,
-    [productCategoriesL1.length, productCategoriesL2.length]
+    () => tr('{count} nhóm · {count2} loại', { count: productCategoriesL1.length, count2: productCategoriesL2.length }),
+    [productCategoriesL1.length, productCategoriesL2.length, lang]
   )
 
   const dashboardSubtitle = useMemo(() => {
     const skuCount = products.filter((p) => !p.is_archived).length
-    return `${skuCount} SKU · ${locations.length} kho`
+    return tr('{skuCount} SKU · {count} kho', { skuCount, count: locations.length })
   }, [products, locations.length])
 
   /** B13.9 — derived từ store (warm-cache đã set latestAuditEntry) */
   const auditSubtitle = useMemo(() => {
-    if (!latestAuditEntry) return 'Chưa có thay đổi nào'
-    const actionMap: Record<string, string> = { INSERT: 'thêm', UPDATE: 'sửa', DELETE: 'xóa' }
-    const tableMap: Record<string, string> = { inventory_entries: 'Lô hàng', products: 'Sản phẩm' }
-    const who = latestAuditEntry.changed_by_name ?? 'Không rõ'
+    if (!latestAuditEntry) return tr('Chưa có thay đổi nào')
+    const actionMap: Record<string, string> = { INSERT: tr('thêm'), UPDATE: tr('sửa'), DELETE: tr('xóa') }
+    const tableMap: Record<string, string> = { inventory_entries: tr('Lô hàng'), products: tr('Sản phẩm||1') }
+    const who = latestAuditEntry.changed_by_name ?? tr('Không rõ')
     const act = actionMap[latestAuditEntry.action] ?? latestAuditEntry.action
     const tbl = tableMap[latestAuditEntry.table_name] ?? latestAuditEntry.table_name
     const diff = Date.now() - new Date(latestAuditEntry.changed_at).getTime()
     const mins = Math.floor(diff / 60000)
     const hours = Math.floor(diff / 3600000)
     let timeStr: string
-    if (mins < 1) timeStr = 'vừa xong'
-    else if (mins < 60) timeStr = `${mins} phút trước`
-    else if (hours < 24) timeStr = `${hours} giờ trước`
+    if (mins < 1) timeStr = tr('vừa xong')
+    else if (mins < 60) timeStr = tr('{mins} phút trước', { mins })
+    else if (hours < 24) timeStr = tr('{hours} giờ trước', { hours })
     else {
       const d = new Date(latestAuditEntry.changed_at)
       const pad = (n: number) => String(n).padStart(2, '0')
       timeStr = `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
     }
     return `${who} ${act} ${tbl} · ${timeStr}`
-  }, [latestAuditEntry])
+  }, [latestAuditEntry, lang])
 
   /** F37 — trạng thái biometric */
   const refreshBiometric = useCallback(async () => {
@@ -157,11 +160,11 @@ export default function SettingsScreen() {
       >
       <View style={styles.topSpacer} />
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>⚙️ Cài đặt</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('⚙️ Cài đặt')}</Text>
       </View>
 
       <Text style={[styles.sectionTitle, styles.sectionTitleFirst, { color: colors.sub }]}>
-        Kho & Hàng hóa
+        {tr('Kho & Hàng hóa')}
       </Text>
 
       <TouchableOpacity
@@ -170,7 +173,7 @@ export default function SettingsScreen() {
         onPress={() => navigation.navigate('Dashboard')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>Tổng quan kho</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>{tr('Tổng quan kho')}</Text>
           <Text style={[styles.linkSub, { color: colors.sub }]}>{dashboardSubtitle}</Text>
         </View>
         <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
@@ -184,9 +187,9 @@ export default function SettingsScreen() {
         >
           <View style={{ flex: 1 }}>
             <Text style={[styles.linkTitle, { color: colors.text }]} numberOfLines={2}>
-              Quản lý kho
+              {tr('Quản lý kho')}
             </Text>
-            <Text style={[styles.linkSub, { color: colors.sub }]}>{locations.length} kho</Text>
+            <Text style={[styles.linkSub, { color: colors.sub }]}>{tr('{count} kho', { count: locations.length })}</Text>
           </View>
           <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
         </TouchableOpacity>
@@ -197,7 +200,7 @@ export default function SettingsScreen() {
         >
           <View style={{ flex: 1 }}>
             <Text style={[styles.linkTitle, { color: colors.text }]} numberOfLines={2}>
-              Phân loại sản phẩm
+              {tr('Phân loại sản phẩm')}
             </Text>
             <Text style={[styles.linkSub, { color: colors.sub }]} numberOfLines={2}>
               {categorySummary}
@@ -207,7 +210,7 @@ export default function SettingsScreen() {
         </TouchableOpacity>
       </View>
 
-      <Text style={[styles.sectionTitle, { color: colors.sub }]}>Vận hành</Text>
+      <Text style={[styles.sectionTitle, { color: colors.sub }]}>{tr('Vận hành')}</Text>
 
       {/* F31 — Ghi chú nội bộ */}
       <TouchableOpacity
@@ -216,9 +219,9 @@ export default function SettingsScreen() {
         onPress={() => navigation.navigate('InternalNotes')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>📝 Ghi chú</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>{tr('📝 Ghi chú')}</Text>
           <Text style={[styles.linkSub, { color: colors.sub }]}>
-            {internalNotes.length} ghi chú
+            {tr('{count} ghi chú', { count: internalNotes.length })}
           </Text>
         </View>
         <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
@@ -231,13 +234,13 @@ export default function SettingsScreen() {
         onPress={() => navigation.navigate('StockCheck')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>📋 Checklist hàng đặc biệt</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>{tr('📋 Checklist hàng đặc biệt')}</Text>
           <Text style={[styles.linkSub, { color: colors.sub }]}>{stockCheck}</Text>
         </View>
         <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
       </TouchableOpacity>
 
-      <Text style={[styles.sectionTitle, { color: colors.sub }]}>Thông báo & Cảnh báo</Text>
+      <Text style={[styles.sectionTitle, { color: colors.sub }]}>{tr('Thông báo & Cảnh báo')}</Text>
 
       <TouchableOpacity
         style={[styles.linkCard, { backgroundColor: colors.card, borderColor: colors.border }]}
@@ -245,9 +248,9 @@ export default function SettingsScreen() {
         onPress={() => navigation.navigate('DiscountLevels')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>🏷️ Mức gợi ý giảm giá</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>{tr('🏷️ Mức gợi ý giảm giá')}</Text>
           <Text style={[styles.linkSub, { color: colors.sub }]}>
-            {[...discountLevels].reverse().map((level) => `${level.percent}%`).join(' → ')} · riêng máy này
+            {tr('{v} · riêng máy này', { v: [...discountLevels].reverse().map((level) => `${level.percent}%`).join(' → ') })}
           </Text>
         </View>
         <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
@@ -260,7 +263,7 @@ export default function SettingsScreen() {
         onPress={() => navigation.navigate('ExpiryAlert')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>⏰ Thông báo hết hạn</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>{tr('⏰ Thông báo hết hạn')}</Text>
           <Text style={[styles.linkSub, { color: colors.sub }]}>
             {notif}
           </Text>
@@ -270,9 +273,9 @@ export default function SettingsScreen() {
 
       <View style={[styles.settingRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.settingRowLabel}>
-          <Text style={[styles.settingLabel, { color: colors.text }]}>Cảnh báo hết hạn</Text>
+          <Text style={[styles.settingLabel, { color: colors.text }]}>{tr('Cảnh báo hết hạn')}</Text>
           <Text style={[styles.settingDesc, { color: colors.sub }]}>
-            Hiện màu cảnh báo cho sản phẩm sắp/đã hết hạn
+            {tr('Hiện màu cảnh báo cho sản phẩm sắp/đã hết hạn')}
           </Text>
         </View>
         <Switch
@@ -285,9 +288,9 @@ export default function SettingsScreen() {
 
       <View style={[styles.settingRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.settingRowLabel}>
-          <Text style={[styles.settingLabel, { color: colors.text }]}>Cảnh báo hết hàng</Text>
+          <Text style={[styles.settingLabel, { color: colors.text }]}>{tr('Cảnh báo hết hàng')}</Text>
           <Text style={[styles.settingDesc, { color: colors.sub }]}>
-            Hiện màu cảnh báo cho sản phẩm sắp/đã hết hàng
+            {tr('Hiện màu cảnh báo cho sản phẩm sắp/đã hết hàng')}
           </Text>
         </View>
         <Switch
@@ -298,7 +301,7 @@ export default function SettingsScreen() {
         />
       </View>
 
-      <Text style={[styles.sectionTitle, { color: colors.sub }]}>Hệ thống</Text>
+      <Text style={[styles.sectionTitle, { color: colors.sub }]}>{tr('Hệ thống')}</Text>
 
       <TouchableOpacity
         style={[styles.linkCard, { backgroundColor: colors.card, borderColor: colors.border }]}
@@ -306,7 +309,7 @@ export default function SettingsScreen() {
         onPress={() => navigation.navigate('AuditLog')}
       >
         <View style={{ flex: 1 }}>
-          <Text style={[styles.linkTitle, { color: colors.text }]}>Lịch sử thay đổi</Text>
+          <Text style={[styles.linkTitle, { color: colors.text }]}>{tr('Lịch sử thay đổi')}</Text>
           <Text style={[styles.linkSub, { color: colors.sub }]} numberOfLines={1}>
             {auditSubtitle}
           </Text>
@@ -321,21 +324,27 @@ export default function SettingsScreen() {
           onPress={() => navigation.navigate('UserManagement')}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.linkTitle, { color: colors.text }]}>Quản lý người dùng</Text>
-            <Text style={[styles.linkSub, { color: colors.sub }]}>Phân quyền và vô hiệu hóa</Text>
+            <Text style={[styles.linkTitle, { color: colors.text }]}>{tr('Quản lý người dùng')}</Text>
+            <Text style={[styles.linkSub, { color: colors.sub }]}>{tr('Phân quyền và vô hiệu hóa')}</Text>
           </View>
           <Text style={[styles.chevron, { color: colors.sub }]}>›</Text>
         </TouchableOpacity>
       ) : null}
 
+      {/* Ngôn ngữ */}
+      <View style={[styles.settingRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Text style={[styles.settingLabel, { color: colors.text }]}>🌐 {tr('Ngôn ngữ')}</Text>
+        <LanguageToggle />
+      </View>
+
       {/* Theme toggle */}
       <View style={[styles.settingRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View>
           <Text style={[styles.settingLabel, { color: colors.text }]}>
-            {isDark ? '🌙 Giao diện tối' : '☀️ Giao diện sáng'}
+            {isDark ? tr('🌙 Giao diện tối') : tr('☀️ Giao diện sáng')}
           </Text>
           <Text style={[styles.settingDesc, { color: colors.sub }]}>
-            Đổi theme cho app
+            {tr('Đổi theme cho app')}
           </Text>
         </View>
         <Switch
@@ -347,16 +356,16 @@ export default function SettingsScreen() {
       </View>
 
       {/* F37 — Biometric login */}
-      <Text style={[styles.sectionTitle, { color: colors.sub }]}>Bảo mật</Text>
+      <Text style={[styles.sectionTitle, { color: colors.sub }]}>{tr('Bảo mật')}</Text>
       <View style={[styles.settingRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.settingRowLabel}>
           <Text style={[styles.settingLabel, { color: colors.text }]}>
-            Đăng nhập bằng vân tay
+            {tr('Đăng nhập bằng vân tay')}
           </Text>
           <Text style={[styles.settingDesc, { color: colors.sub }]}>
             {biometricAvailable
-              ? 'Face ID / vân tay sau khi đăng nhập một lần'
-              : '(Thiết bị không hỗ trợ)'}
+              ? tr('Face ID / vân tay sau khi đăng nhập một lần')
+              : tr('(Thiết bị không hỗ trợ)')}
           </Text>
         </View>
         <Switch
@@ -372,8 +381,8 @@ export default function SettingsScreen() {
               const creds = await getBiometricCredentials()
               if (!creds) {
                 Alert.alert(
-                  'Chưa kích hoạt',
-                  'Đăng nhập bằng mật khẩu một lần để kích hoạt vân tay / Face ID.',
+                  tr('Chưa kích hoạt'),
+                  tr('Đăng nhập bằng mật khẩu một lần để kích hoạt vân tay / Face ID.'),
                 )
                 return
               }
@@ -392,7 +401,7 @@ export default function SettingsScreen() {
         activeOpacity={0.7}
         onPress={() => void cancelAllNotifications().then(() => supabase.auth.signOut())}
       >
-        <Text style={styles.logoutText}>Đăng xuất</Text>
+        <Text style={styles.logoutText}>{tr('Đăng xuất')}</Text>
       </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

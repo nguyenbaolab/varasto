@@ -12,12 +12,14 @@ import {
   type DiscountLevel,
   type DiscountLevelDraft,
 } from '../utils/discountSuggestion'
+import { tr, useLang } from '../utils/i18n'
 
 const toDrafts = (levels: readonly DiscountLevel[]): DiscountLevelDraft[] =>
   levels.map((level) => ({ maxDays: String(level.maxDays), percent: String(level.percent) }))
 
 /** How many days before the date each suggested % starts. */
 export default function DiscountLevelsScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
@@ -38,12 +40,12 @@ export default function DiscountLevelsScreen() {
 
   async function save() {
     const error = parsed.error ?? (await saveLevels(parsed.levels!))
-    Alert.alert(error ? 'Chưa lưu' : 'Đã lưu', error ?? 'Áp dụng cho điện thoại này.')
+    Alert.alert(error ? tr('Chưa lưu') : tr('Đã lưu'), error ?? tr('Áp dụng cho điện thoại này.'))
   }
 
   async function reset() {
     await resetLevels()
-    Alert.alert('Đã về mặc định', 'Mức gợi ý trên điện thoại này đã trở lại như ban đầu.')
+    Alert.alert(tr('Đã về mặc định'), tr('Mức gợi ý trên điện thoại này đã trở lại như ban đầu.'))
   }
 
   const input = (index: number, field: keyof DiscountLevelDraft, label: string) => (
@@ -67,35 +69,34 @@ export default function DiscountLevelsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          🏷️ Mức gợi ý giảm giá
+          {tr('🏷️ Mức gợi ý giảm giá')}
         </Text>
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.card }]} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={[styles.notice, { borderColor: colors.accent, backgroundColor: colors.card }]}>
-          <Text style={[styles.noticeTitle, { color: colors.text }]}>Chỉ áp dụng cho điện thoại này</Text>
+          <Text style={[styles.noticeTitle, { color: colors.text }]}>{tr('Chỉ áp dụng cho điện thoại này')}</Text>
           <Text style={[styles.note, { color: colors.sub }]}>
-            Mỗi điện thoại có cài đặt riêng, đổi ở đây không đổi trên máy khác.
+            {tr('Mỗi điện thoại có cài đặt riêng, đổi ở đây không đổi trên máy khác.')}
           </Text>
         </View>
         <Text style={[styles.note, { color: colors.sub }]}>
-          App chỉ gợi ý, không tự giảm giá. Sản phẩm có ngưỡng cảnh báo ngắn hơn chỉ được gợi ý khi đã vào ngưỡng của
-          nó (mặc định 30 ngày). Hàng quá hạn không gợi ý giảm: lấy khỏi kệ.
+          {tr('App chỉ gợi ý, không tự giảm giá. Sản phẩm có ngưỡng cảnh báo ngắn hơn chỉ được gợi ý khi đã vào ngưỡng của nó (mặc định 30 ngày). Hàng quá hạn không gợi ý giảm: lấy khỏi kệ.')}
         </Text>
 
         {drafts.map((_, index) => (
           <View key={index} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.levelTitle, { color: colors.text }]}>
-              Mức {index + 1}: còn {ranges[index]}
+              {tr('Mức {v}: còn {v2}', { v: index + 1, v2: ranges[index] })}
             </Text>
             <View style={styles.fields}>
-              <Text style={[styles.label, { color: colors.sub }]}>Đến</Text>
-              {input(index, 'maxDays', `Mức ${index + 1}, số ngày`)}
-              <Text style={[styles.label, { color: colors.sub }]}>ngày → giảm</Text>
-              {input(index, 'percent', `Mức ${index + 1}, phần trăm`)}
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('Đến')}</Text>
+              {input(index, 'maxDays', tr('Mức {v}, số ngày', { v: index + 1 }))}
+              <Text style={[styles.label, { color: colors.sub }]}>{tr('ngày → giảm')}</Text>
+              {input(index, 'percent', tr('Mức {v}, phần trăm', { v: index + 1 }))}
               <Text style={[styles.label, { color: colors.sub }]}>%</Text>
             </View>
           </View>
@@ -109,14 +110,14 @@ export default function DiscountLevelsScreen() {
               style={[styles.saveBtn, { backgroundColor: parsed.error ? colors.border : colors.accent }]}
               onPress={() => void save()}
             >
-              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Lưu</Text>
+              <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{tr('Lưu')}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.resetBtn, { borderColor: colors.border }]} onPress={() => void reset()}>
-              <Text style={{ color: colors.text }}>Về mặc định</Text>
+              <Text style={{ color: colors.text }}>{tr('Về mặc định')}</Text>
             </TouchableOpacity>
           </>
         ) : (
-          <Text style={[styles.note, { color: colors.sub }]}>Tài khoản khách chỉ xem.</Text>
+          <Text style={[styles.note, { color: colors.sub }]}>{tr('Tài khoản khách chỉ xem.')}</Text>
         )}
       </ScrollView>
     </SafeAreaView>

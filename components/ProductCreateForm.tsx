@@ -21,6 +21,7 @@ import { useWarehouseStore } from '../stores/warehouseStore'
 import type { Product } from '../types'
 import { pickImage, uploadProductImage } from '../utils/imageUtils'
 import { normalizeText } from '../utils/textUtils'
+import { tr, useLang } from '../utils/i18n'
 
 const NEW_PRODUCT_CONFLICT_SENTINEL = '00000000-0000-0000-0000-000000000000'
 
@@ -33,7 +34,8 @@ type Props = {
 }
 
 /** The one form that creates a product. The caller provides the scroll view. */
-export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu', onCancel, onCreated }: Props) {
+export default function ProductCreateForm({ initialName = '', saveLabel = tr('Lưu'), onCancel, onCreated }: Props) {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const isReadOnly = useIsReadOnly()
@@ -87,7 +89,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
       if (uri) setCreateImageUri(uri)
     }
 
-    const options = ['Chụp ảnh', 'Chọn từ thư viện', 'Hủy']
+    const options = [tr('Chụp ảnh'), tr('Chọn từ thư viện'), tr('Hủy')]
     const cancelButtonIndex = 2
 
     if (Platform.OS === 'ios') {
@@ -99,10 +101,10 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
         },
       )
     } else {
-      Alert.alert('Chọn ảnh', undefined, [
-        { text: 'Chụp ảnh', onPress: () => void pick('camera') },
-        { text: 'Chọn từ thư viện', onPress: () => void pick('library') },
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Chọn ảnh'), undefined, [
+        { text: tr('Chụp ảnh'), onPress: () => void pick('camera') },
+        { text: tr('Chọn từ thư viện'), onPress: () => void pick('library') },
+        { text: tr('Hủy'), style: 'cancel' },
       ])
     }
   }
@@ -116,7 +118,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
           setCreateBarcode(trimmed)
           const lookup = await lookupProductByBarcode(trimmed)
           if (lookup) {
-            setCreateBarcodeWarning(`Sản phẩm "${lookup.product.name}" đã có mã vạch này.`)
+            setCreateBarcodeWarning(tr('Sản phẩm "{name}" đã có mã vạch này.', { name: lookup.product.name }))
           } else {
             setCreateBarcodeWarning(null)
           }
@@ -129,7 +131,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
     if (isReadOnly) return
     const trimmedName = createName.trim()
     if (!trimmedName) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập tên sản phẩm.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Vui lòng nhập tên sản phẩm.'))
       return
     }
     if (existingProductWarning || createBarcodeWarning) return
@@ -139,8 +141,8 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
       const conflicting = await checkBarcodeConflict(trimmedBarcode, NEW_PRODUCT_CONFLICT_SENTINEL)
       if (conflicting) {
         Alert.alert(
-          'Mã vạch đã tồn tại',
-          `Mã vạch "${trimmedBarcode}" đã thuộc về sản phẩm "${conflicting.name}".`,
+          tr('Mã vạch đã tồn tại'),
+          tr('Mã vạch "{trimmedBarcode}" đã thuộc về sản phẩm "{name}".', { trimmedBarcode, name: conflicting.name }),
           [{ text: 'OK' }],
         )
         void logBarcodeConflict(
@@ -166,7 +168,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
 
     if (!created) {
       setIsCreatingProduct(false)
-      Alert.alert('Lỗi', 'Không thể tạo sản phẩm mới.')
+      Alert.alert(tr('Lỗi'), tr('Không thể tạo sản phẩm mới.'))
       return
     }
 
@@ -178,7 +180,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
         await updateProductImage(created.id, url)
         product = { ...created, image_url: url }
       } catch {
-        Alert.alert('Lưu ý', 'Tạo sản phẩm thành công nhưng không thể tải ảnh lên.')
+        Alert.alert(tr('Lưu ý'), tr('Tạo sản phẩm thành công nhưng không thể tải ảnh lên.'))
       } finally {
         setIsUploadingCreateImage(false)
       }
@@ -188,7 +190,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
       try {
         await upsertProductBarcode(created.id, trimmedBarcode)
       } catch {
-        Alert.alert('Lưu ý', 'Tạo sản phẩm thành công nhưng không thể lưu mã vạch.')
+        Alert.alert(tr('Lưu ý'), tr('Tạo sản phẩm thành công nhưng không thể lưu mã vạch.'))
       }
     }
 
@@ -198,11 +200,11 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
 
   return (
     <>
-      <Text style={[styles.createModalTitle, { color: colors.text }]}>Tạo sản phẩm mới</Text>
+      <Text style={[styles.createModalTitle, { color: colors.text }]}>{tr('Tạo sản phẩm mới')}</Text>
 
-      <Text style={[styles.createLabel, { color: colors.sub }]}>Tên sản phẩm *</Text>
+      <Text style={[styles.createLabel, { color: colors.sub }]}>{tr('Tên sản phẩm *')}</Text>
       <Text style={[styles.createSearchNoteAbove, { color: colors.sub }]}>
-        Quét mã / tra tên sản phẩm trước để kiểm tra đã có chưa
+        {tr('Quét mã / tra tên sản phẩm trước để kiểm tra đã có chưa')}
       </Text>
       <TextInput
         style={[styles.createInput, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
@@ -211,7 +213,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
           setCreateName(text)
           setExistingProductWarning(null)
         }}
-        placeholder="Tên sản phẩm *"
+        placeholder={tr('Tên sản phẩm *')}
         placeholderTextColor={colors.sub}
         autoFocus
         maxLength={200}
@@ -234,11 +236,11 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
       )}
       {existingProductWarning ? (
         <Text style={[styles.createWarningText, { color: colors.statusWarning }]}>
-          Sản phẩm này đã có trong hệ thống, không thể tạo thêm.
+          {tr('Sản phẩm này đã có trong hệ thống, không thể tạo thêm.')}
         </Text>
       ) : null}
 
-      <Text style={[styles.createLabel, { color: colors.sub }]}>Mã vạch</Text>
+      <Text style={[styles.createLabel, { color: colors.sub }]}>{tr('Mã vạch')}</Text>
       <View style={styles.createBarcodeRow}>
         <TextInput
           style={[
@@ -250,7 +252,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
             setCreateBarcode(text)
             setCreateBarcodeWarning(null)
           }}
-          placeholder="Mã vạch (tuỳ chọn)"
+          placeholder={tr('Mã vạch (tuỳ chọn)')}
           placeholderTextColor={colors.sub}
           autoCapitalize="none"
           autoCorrect={false}
@@ -268,10 +270,10 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
         <Text style={[styles.createWarningText, { color: colors.statusWarning }]}>{createBarcodeWarning}</Text>
       ) : null}
       <Text style={[styles.createSearchHintMuted, { color: colors.sub }]}>
-        Hỏi anh/chị chủ xem hàng đã từng được nhập chưa để tránh tạo thừa tên cho cùng 1 sản phẩm
+        {tr('Hỏi anh/chị chủ xem hàng đã từng được nhập chưa để tránh tạo thừa tên cho cùng 1 sản phẩm')}
       </Text>
 
-      <Text style={[styles.createLabel, { color: colors.sub }]}>Ảnh</Text>
+      <Text style={[styles.createLabel, { color: colors.sub }]}>{tr('Ảnh')}</Text>
       <View style={styles.createImageWrap}>
         {createImageUri ? (
           <>
@@ -283,10 +285,10 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
             </TouchableOpacity>
             <View style={styles.createImageActions}>
               <TouchableOpacity onPress={showCreateImageOptions}>
-                <Text style={{ color: colors.accent, fontSize: 13 }}>Đổi ảnh</Text>
+                <Text style={{ color: colors.accent, fontSize: 13 }}>{tr('Đổi ảnh')}</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setCreateImageUri(null)}>
-                <Text style={{ color: colors.statusWarning, fontSize: 13 }}>Xóa ảnh</Text>
+                <Text style={{ color: colors.statusWarning, fontSize: 13 }}>{tr('Xóa ảnh')}</Text>
               </TouchableOpacity>
             </View>
           </>
@@ -297,12 +299,12 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
             onPress={showCreateImageOptions}
           >
             <Text style={{ fontSize: 24 }}>📷</Text>
-            <Text style={{ fontSize: 11, color: colors.sub, marginTop: 4 }}>Thêm ảnh</Text>
+            <Text style={{ fontSize: 11, color: colors.sub, marginTop: 4 }}>{tr('Thêm ảnh')}</Text>
           </TouchableOpacity>
         )}
       </View>
 
-      <Text style={[styles.createLabel, { color: colors.sub }]}>Ghi chú</Text>
+      <Text style={[styles.createLabel, { color: colors.sub }]}>{tr('Ghi chú')}</Text>
       <TextInput
         style={[
           styles.createInput,
@@ -311,13 +313,13 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
         ]}
         value={createNotes}
         onChangeText={setCreateNotes}
-        placeholder="Ghi chú (tuỳ chọn)"
+        placeholder={tr('Ghi chú (tuỳ chọn)')}
         placeholderTextColor={colors.sub}
         multiline
         maxLength={500}
       />
 
-      <Text style={[styles.createLabel, { color: colors.sub }]}>Nhóm (Cấp 1)</Text>
+      <Text style={[styles.createLabel, { color: colors.sub }]}>{tr('Nhóm (Cấp 1)')}</Text>
       <Pressable
         style={[styles.createSelectBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
         onPress={() => {
@@ -327,8 +329,8 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
       >
         <Text style={{ color: createCategoryL1Id ? colors.text : colors.sub }}>
           {!createCategoryL1Id
-            ? 'Không phân loại'
-            : productCategoriesL1.find((c) => c.id === createCategoryL1Id)?.name ?? 'Không phân loại'}
+            ? tr('Không phân loại')
+            : productCategoriesL1.find((c) => c.id === createCategoryL1Id)?.name ?? tr('Không phân loại')}
         </Text>
       </Pressable>
       {showCreateCatL1 && (
@@ -341,7 +343,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
               setShowCreateCatL1(false)
             }}
           >
-            <Text style={{ color: colors.text }}>Không phân loại</Text>
+            <Text style={{ color: colors.text }}>{tr('Không phân loại')}</Text>
           </TouchableOpacity>
           {productCategoriesL1.map((cat) => (
             <TouchableOpacity
@@ -361,7 +363,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
 
       {!!createCategoryL1Id && (
         <>
-          <Text style={[styles.createLabel, { color: colors.sub }]}>Loại (Cấp 2)</Text>
+          <Text style={[styles.createLabel, { color: colors.sub }]}>{tr('Loại (Cấp 2)')}</Text>
           <Pressable
             style={[styles.createSelectBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
             onPress={() => {
@@ -371,8 +373,8 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
           >
             <Text style={{ color: createCategoryL2Id ? colors.text : colors.sub }}>
               {!createCategoryL2Id
-                ? 'Không phân loại'
-                : productCategoriesL2.find((c) => c.id === createCategoryL2Id)?.name ?? 'Không phân loại'}
+                ? tr('Không phân loại')
+                : productCategoriesL2.find((c) => c.id === createCategoryL2Id)?.name ?? tr('Không phân loại')}
             </Text>
           </Pressable>
           {showCreateCatL2 && (
@@ -384,7 +386,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
                   setShowCreateCatL2(false)
                 }}
               >
-                <Text style={{ color: colors.text }}>Không phân loại</Text>
+                <Text style={{ color: colors.text }}>{tr('Không phân loại')}</Text>
               </TouchableOpacity>
               {createCategoryL2Options.map((cat) => (
                 <TouchableOpacity
@@ -409,7 +411,7 @@ export default function ProductCreateForm({ initialName = '', saveLabel = 'Lưu'
           onPress={onCancel}
           disabled={isCreatingProduct || isUploadingCreateImage}
         >
-          <Text style={{ color: colors.text, fontWeight: '600' }}>Huỷ</Text>
+          <Text style={{ color: colors.text, fontWeight: '600' }}>{tr('Huỷ')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.createSaveBtn, { backgroundColor: colors.accent }]}

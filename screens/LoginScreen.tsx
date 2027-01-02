@@ -14,6 +14,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useThemeStore } from '../stores/themeStore'
+import LanguageToggle from '../components/LanguageToggle'
 import { supabase } from '../lib/supabase'
 import { getErrorMessage } from '../utils/errorMessages'
 import {
@@ -24,8 +25,10 @@ import {
   isBiometricEnabled,
   saveBiometricCredentials,
 } from '../lib/biometricAuth'
+import { tr, useLang } from '../utils/i18n'
 
 export default function LoginScreen() {
+  useLang()
   const { colors } = useThemeStore()
 
   const [email, setEmail] = useState('')
@@ -58,8 +61,8 @@ export default function LoginScreen() {
       if (authError) {
         if (authError.message.includes('Invalid login credentials')) {
           Alert.alert(
-            'Mật khẩu đã thay đổi',
-            'Vui lòng đăng nhập lại bằng mật khẩu.',
+            tr('Mật khẩu đã thay đổi'),
+            tr('Vui lòng đăng nhập lại bằng mật khẩu.'),
           )
           await clearBiometricCredentials()
           setBiometricReady(false)
@@ -100,7 +103,7 @@ export default function LoginScreen() {
 
     const trimmedEmail = email.trim()
     if (!trimmedEmail || !password) {
-      setError('Vui lòng nhập đầy đủ email và mật khẩu.')
+      setError(tr('Vui lòng nhập đầy đủ email và mật khẩu.'))
       return
     }
 
@@ -113,7 +116,7 @@ export default function LoginScreen() {
 
     if (authError) {
       if (authError.message.includes('Invalid login credentials')) {
-        setError('Email hoặc mật khẩu không đúng.')
+        setError(tr('Email hoặc mật khẩu không đúng.'))
       } else {
         setError(getErrorMessage(authError, 'auth'))
       }
@@ -151,6 +154,10 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          <View style={styles.languageRow}>
+            <LanguageToggle />
+          </View>
+
           <View style={styles.logoSection}>
             <Image
               source={require('../assets/adaptive-icon.png')}
@@ -161,7 +168,7 @@ export default function LoginScreen() {
               Varasto
             </Text>
             <Text style={[styles.appSub, { color: colors.sub }]}>
-              Quản lý kho hàng nội bộ
+              {tr('Quản lý kho hàng nội bộ')}
             </Text>
           </View>
 
@@ -169,7 +176,7 @@ export default function LoginScreen() {
             <View style={styles.bioBusy}>
               <ActivityIndicator size="large" color={colors.accent} />
               <Text style={[styles.bioBusyText, { color: colors.sub }]}>
-                Đang xác thực...
+                {tr('Đang xác thực...')}
               </Text>
             </View>
           ) : null}
@@ -206,7 +213,7 @@ export default function LoginScreen() {
                     borderColor: colors.border,
                   },
                 ]}
-                placeholder="Mật khẩu"
+                placeholder={tr('Mật khẩu')}
                 placeholderTextColor={colors.sub}
                 value={password}
                 onChangeText={setPassword}
@@ -223,7 +230,7 @@ export default function LoginScreen() {
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
                 onPress={() => setShowPassword((v) => !v)}
-                accessibilityLabel={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                accessibilityLabel={showPassword ? tr('Ẩn mật khẩu') : tr('Hiện mật khẩu')}
                 disabled={busy}
               >
                 <Text style={styles.eyeBtnText}>{showPassword ? '🙈' : '👁'}</Text>
@@ -248,7 +255,7 @@ export default function LoginScreen() {
               {loading && !attemptingBiometric ? (
                 <ActivityIndicator color="#fff" />
               ) : (
-                <Text style={styles.loginBtnText}>Đăng nhập</Text>
+                <Text style={styles.loginBtnText}>{tr('Đăng nhập')}</Text>
               )}
             </TouchableOpacity>
 
@@ -264,14 +271,14 @@ export default function LoginScreen() {
               >
                 <Text style={styles.bioBtnEmoji}>🔐</Text>
                 <Text style={[styles.bioBtnText, { color: colors.text }]}>
-                  Đăng nhập bằng vân tay
+                  {tr('Đăng nhập bằng vân tay')}
                 </Text>
               </TouchableOpacity>
             ) : null}
 
             {biometricAvailable && !biometricReady && !attemptingBiometric ? (
               <Text style={[styles.bioHint, { color: colors.sub }]}>
-                Đăng nhập bằng mật khẩu một lần để bật vân tay / Face ID.
+                {tr('Đăng nhập bằng mật khẩu một lần để bật vân tay / Face ID.')}
               </Text>
             ) : null}
           </View>
@@ -289,6 +296,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
     paddingVertical: 24,
+  },
+  languageRow: {
+    alignItems: 'center',
+    marginBottom: 16,
   },
   logoSection: {
     alignItems: 'center',

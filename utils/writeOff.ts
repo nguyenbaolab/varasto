@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 /**
  * Rules for recording written-off stock and summing it for the loss report.
  * The database function `write_off_lot` does the deduction; nothing here
@@ -7,10 +8,10 @@
 export type WriteOffReason = 'expired' | 'damaged' | 'lost' | 'other'
 
 export const WRITE_OFF_REASONS: { key: WriteOffReason; label: string }[] = [
-  { key: 'expired', label: 'Hết hạn' },
-  { key: 'damaged', label: 'Hỏng' },
-  { key: 'lost', label: 'Mất' },
-  { key: 'other', label: 'Khác' },
+  { key: 'expired', get label() { return tr('Hết hạn') } },
+  { key: 'damaged', get label() { return tr('Hỏng') } },
+  { key: 'lost', get label() { return tr('Mất') } },
+  { key: 'other', get label() { return tr('Khác') } },
 ]
 
 export function reasonLabel(reason: string): string {
@@ -53,9 +54,9 @@ export function parseWriteOffQuantity(
 ): { quantity: number; error: null } | { quantity: null; error: string } {
   const quantity = Number(text.trim())
   if (!text.trim() || !Number.isInteger(quantity) || quantity <= 0) {
-    return { quantity: null, error: 'Số lượng huỷ phải là số nguyên lớn hơn 0.' }
+    return { quantity: null, error: tr('Số lượng huỷ phải là số nguyên lớn hơn 0.') }
   }
-  if (quantity > available) return { quantity: null, error: `Lô chỉ còn ${available}.` }
+  if (quantity > available) return { quantity: null, error: tr('Lô chỉ còn {available}.', { available }) }
   return { quantity, error: null }
 }
 
