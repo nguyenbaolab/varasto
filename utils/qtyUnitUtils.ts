@@ -1,8 +1,9 @@
 import type { Location } from '../types'
+import { tr } from './i18n'
 
 /** Đơn vị số lượng theo loại location (không theo appMode global). */
 export function qtyUnitForLocationType(type: 'warehouse' | 'market'): string {
-  return type === 'warehouse' ? 'thùng' : 'sản phẩm'
+  return type === 'warehouse' ? tr('thùng') : tr('sản phẩm')
 }
 
 /**
@@ -11,8 +12,8 @@ export function qtyUnitForLocationType(type: 'warehouse' | 'market'): string {
  */
 export function formatSplitQtyLabel(warehouseQty: number, marketQty: number): string {
   const parts: string[] = []
-  if (warehouseQty > 0) parts.push(`${warehouseQty} thùng`)
-  if (marketQty > 0) parts.push(`${marketQty} sản phẩm`)
+  if (warehouseQty > 0) parts.push(tr('{warehouseQty} thùng', { warehouseQty }))
+  if (marketQty > 0) parts.push(tr('{marketQty} sản phẩm', { marketQty }))
   if (parts.length === 0) return '0'
   return parts.join(' · ')
 }

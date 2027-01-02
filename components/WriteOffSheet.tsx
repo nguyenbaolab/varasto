@@ -16,6 +16,7 @@ import { askAboutPickedLot } from './LotEditor'
 import { useThemeStore } from '../stores/themeStore'
 import { useWarehouseStore } from '../stores/warehouseStore'
 import { newRequestId, parseWriteOffQuantity, WRITE_OFF_REASONS, type WriteOffReason } from '../utils/writeOff'
+import { tr, useLang } from '../utils/i18n'
 
 export type WriteOffTarget = {
   lotId: string
@@ -39,11 +40,13 @@ type Props = {
 
 /** Records that part of a lot was thrown away. Nothing is saved until «Ghi huỷ». */
 export default function WriteOffSheet({ target, ...props }: Props) {
+  useLang()
   if (!target) return null
   return <Sheet key={target.lotId} target={target} {...props} />
 }
 
 function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget }) {
+  useLang()
   const { colors } = useThemeStore()
   /** One id per attempt, kept for retries so a lost reply cannot deduct twice. */
   const [requestId, setRequestId] = useState(() => newRequestId())
@@ -59,7 +62,7 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
   function close() {
     if (busy.current) return
     if (unsure) {
-      Alert.alert('Chưa rõ đã ghi hay chưa', 'Kiểm tra số tồn và Báo cáo thất thoát trước khi ghi huỷ lại.')
+      Alert.alert(tr('Chưa rõ đã ghi hay chưa'), tr('Kiểm tra số tồn và Báo cáo thất thoát trước khi ghi huỷ lại.'))
       onChanged()
     }
     onClose()
@@ -78,7 +81,7 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
       return
     }
     if (!reason) {
-      setMessage('Chọn lý do huỷ.')
+      setMessage(tr('Chọn lý do huỷ.'))
       return
     }
 
@@ -104,21 +107,21 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
     } else if (result.status === 'conflict' || result.status === 'not_enough') {
       setAvailable(result.quantity)
       setRequestId(newRequestId())
-      setMessage(`Lô vừa thay đổi, hiện còn ${result.quantity} ${target.unit}. Chưa ghi gì. Kiểm tra rồi bấm lại.`)
+      setMessage(tr('Lô vừa thay đổi, hiện còn {quantity} {unit}. Chưa ghi gì. Kiểm tra rồi bấm lại.', { quantity: result.quantity, unit: target.unit }))
       onChanged()
     } else if (result.status === 'moved') {
-      finish('Chưa ghi', 'Lô vừa được chuyển sang ô khác. Mở lại lô rồi ghi huỷ.')
+      finish(tr('Chưa ghi'), tr('Lô vừa được chuyển sang ô khác. Mở lại lô rồi ghi huỷ.'))
     } else if (result.status === 'gone') {
-      finish('Chưa ghi', 'Lô này đã bị xoá.')
+      finish(tr('Chưa ghi'), tr('Lô này đã bị xoá.'))
     } else if (result.status === 'missing') {
-      finish('Chưa dùng được ghi huỷ', 'Database chưa được cài phần ghi huỷ. Số tồn không đổi.')
+      finish(tr('Chưa dùng được ghi huỷ'), tr('Database chưa được cài phần ghi huỷ. Số tồn không đổi.'))
     } else if (result.status === 'forbidden') {
-      finish('Chưa ghi', 'Bạn không có quyền thực hiện thao tác này.')
+      finish(tr('Chưa ghi'), tr('Bạn không có quyền thực hiện thao tác này.'))
     } else if (result.status === 'unknown') {
-      setMessage('Không nhận được phản hồi. Kiểm tra mạng rồi bấm «Gửi lại» — sẽ không bị trừ hai lần.')
+      setMessage(tr('Không nhận được phản hồi. Kiểm tra mạng rồi bấm «Gửi lại» — sẽ không bị trừ hai lần.'))
     } else {
       setRequestId(newRequestId())
-      setMessage('Không ghi được. Thử lại.')
+      setMessage(tr('Không ghi được. Thử lại.'))
     }
   }
 
@@ -139,13 +142,13 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
     <Modal visible transparent animationType="fade" onRequestClose={close}>
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={[styles.sheet, { backgroundColor: colors.card }]}>
-          <Text style={[styles.title, { color: colors.text }]}>Huỷ hàng</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{tr('Huỷ hàng')}</Text>
           <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
             {target.productName}
           </Text>
           <Text style={[styles.sub, { color: colors.sub }]}>{target.detail}</Text>
           <Text style={[styles.sub, { color: colors.sub }]}>
-            Đang còn: {available} {target.unit}
+            {tr('Đang còn: {available} {unit}', { available, unit: target.unit })}
           </Text>
 
           <View style={styles.inputRow}>
@@ -156,7 +159,7 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
               onChangeText={setText}
               editable={!locked}
               keyboardType="numeric"
-              placeholder={`Số ${target.unit} huỷ`}
+              placeholder={tr('Số {unit} huỷ', { unit: target.unit })}
               placeholderTextColor={colors.sub}
               maxLength={6}
             />
@@ -165,7 +168,7 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
               onPress={() => setText(String(available))}
               disabled={locked}
             >
-              <Text style={{ color: colors.text }}>Tất cả</Text>
+              <Text style={{ color: colors.text }}>{tr('Tất cả')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -196,7 +199,7 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
 
           <View style={styles.buttons}>
             <TouchableOpacity style={[styles.button, { backgroundColor: colors.border }]} onPress={close}>
-              <Text style={{ color: colors.text, fontWeight: '600' }}>Đóng</Text>
+              <Text style={{ color: colors.text, fontWeight: '600' }}>{tr('Đóng')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.button, { backgroundColor: colors.accent }]}
@@ -206,7 +209,7 @@ function Sheet({ target, onClose, onChanged }: Props & { target: WriteOffTarget 
               {saving ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={{ color: '#fff', fontWeight: '700' }}>{unsure ? 'Gửi lại' : 'Ghi huỷ'}</Text>
+                <Text style={{ color: '#fff', fontWeight: '700' }}>{unsure ? tr('Gửi lại') : tr('Ghi huỷ')}</Text>
               )}
             </TouchableOpacity>
           </View>

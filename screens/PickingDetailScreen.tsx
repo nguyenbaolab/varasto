@@ -30,6 +30,7 @@ import {
 } from '../types'
 import { EXPIRY_STATUS_LABELS, getExpiryStatus } from '../utils/lotStatus'
 import { useTodayKey } from '../lib/useTodayKey'
+import { locale, tr, useLang } from '../utils/i18n'
 
 type RouteParams = {
   pickingListId: string
@@ -46,16 +47,17 @@ type GroupSection = {
 }
 
 function statusLabel(status: PickingListStatus): string {
-  if (status === 'in_progress') return 'Đang lấy'
-  if (status === 'completed') return 'Hoàn thành'
-  return 'Đang soạn'
+  if (status === 'in_progress') return tr('Đang lấy')
+  if (status === 'completed') return tr('Hoàn thành')
+  return tr('Đang soạn')
 }
 
 function formatViDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('vi-VN')
+  return new Date(iso).toLocaleDateString(locale())
 }
 
 export default function PickingDetailScreen() {
+  const lang = useLang()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const { pickingListId } = (route.params || {}) as RouteParams
@@ -221,11 +223,11 @@ export default function PickingDetailScreen() {
       return
     }
     Alert.alert(
-      'Lô đã quá hạn',
-      `Hạn của lô này là ${formatExpiryDate(expiry)}. Vẫn đánh dấu đã lấy?`,
+      tr('Lô đã quá hạn'),
+      tr('Hạn của lô này là {v}. Vẫn đánh dấu đã lấy?', { v: formatExpiryDate(expiry) }),
       [
-        { text: 'Huỷ', style: 'cancel' },
-        { text: 'Vẫn lấy', style: 'destructive', onPress: () => void togglePickedItem(item.id, true) },
+        { text: tr('Huỷ'), style: 'cancel' },
+        { text: tr('Vẫn lấy'), style: 'destructive', onPress: () => void togglePickedItem(item.id, true) },
       ],
     )
   }
@@ -249,7 +251,7 @@ export default function PickingDetailScreen() {
     for (const item of items) {
       const zone = item.zone
       const locationId = zone?.location_id ?? 'unknown'
-      const locationName = locationNameById.get(locationId) ?? 'Kho'
+      const locationName = locationNameById.get(locationId) ?? tr('Kho')
       const zoneName = zone?.name ?? 'Zone'
       const key = `${locationId}|${item.zone_id}|${item.tier}`
       const existing = keyIndex.get(key)
@@ -282,7 +284,7 @@ export default function PickingDetailScreen() {
       lastLoc = s.locationId
       return { ...s, showLocationHeader }
     })
-  }, [items, locationNameById])
+  }, [items, locationNameById, lang])
 
   const pickedCount = items.filter((i) => i.is_picked).length
   const totalCount = items.length
@@ -308,7 +310,7 @@ export default function PickingDetailScreen() {
   async function handleSaveItemQty(itemId: string, originalQty: number) {
     const val = parseInt(qtyInput, 10)
     if (Number.isNaN(val) || val <= 0) {
-      Alert.alert('Không hợp lệ', 'Số lượng phải là số nguyên lớn hơn 0.')
+      Alert.alert(tr('Không hợp lệ'), tr('Số lượng phải là số nguyên lớn hơn 0.'))
       return
     }
     if (val === originalQty) {
@@ -345,11 +347,11 @@ export default function PickingDetailScreen() {
       onScanFillBarcode: async (barcode: string) => {
         const result = await lookupProductByBarcode(barcode)
         if (!result) {
-          Alert.alert('Không tìm thấy', 'Không có sản phẩm nào khớp mã barcode này.')
+          Alert.alert(tr('Không tìm thấy'), tr('Không có sản phẩm nào khớp mã barcode này.'))
           return
         }
         if (!productIdsWithStock.has(result.product.id)) {
-          Alert.alert('Không có lô', 'Sản phẩm này hiện không có lô nào trong kho.')
+          Alert.alert(tr('Không có lô'), tr('Sản phẩm này hiện không có lô nào trong kho.'))
           return
         }
         setSelectedProduct(result.product)
@@ -377,10 +379,10 @@ export default function PickingDetailScreen() {
 
   function requestDeleteList() {
     if (!pickingList || !canWrite) return
-    Alert.alert('Xóa đơn lấy hàng?', 'Hành động này không thể hoàn tác.', [
-      { text: 'Huỷ', style: 'cancel' },
+    Alert.alert(tr('Xóa đơn lấy hàng?'), tr('Hành động này không thể hoàn tác.'), [
+      { text: tr('Huỷ'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: () => {
           void (async () => {
@@ -394,22 +396,22 @@ export default function PickingDetailScreen() {
 
   function reportStatusChange({ status }: { status: 'saved' | 'changed' | 'error' }) {
     if (status === 'changed') {
-      Alert.alert('Chưa đổi', 'Đơn này vừa được đổi trạng thái trên máy khác. Kiểm tra lại.')
+      Alert.alert(tr('Chưa đổi'), tr('Đơn này vừa được đổi trạng thái trên máy khác. Kiểm tra lại.'))
     } else if (status === 'error') {
-      Alert.alert('Lỗi', 'Không đổi được trạng thái đơn. Kiểm tra mạng và thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không đổi được trạng thái đơn. Kiểm tra mạng và thử lại.'))
     }
   }
 
   function requestStartPicking() {
     if (!pickingList || !canWrite) return
     if (items.length === 0) {
-      Alert.alert('Đơn trống', 'Thêm ít nhất một lô trước khi bắt đầu lấy hàng.')
+      Alert.alert(tr('Đơn trống'), tr('Thêm ít nhất một lô trước khi bắt đầu lấy hàng.'))
       return
     }
-    Alert.alert('Bắt đầu lấy hàng?', 'Sau khi bắt đầu sẽ không thêm/xóa lô được nữa.', [
-      { text: 'Huỷ', style: 'cancel' },
+    Alert.alert(tr('Bắt đầu lấy hàng?'), tr('Sau khi bắt đầu sẽ không thêm/xóa lô được nữa.'), [
+      { text: tr('Huỷ'), style: 'cancel' },
       {
-        text: 'Bắt đầu',
+        text: tr('Bắt đầu'),
         onPress: () => {
           void startPicking(pickingList.id).then(reportStatusChange)
         },
@@ -421,12 +423,12 @@ export default function PickingDetailScreen() {
     if (!pickingList || !canWrite || isReadOnly) return
     if (pickingList.status !== 'in_progress') return
     Alert.alert(
-      'Quay lại chỉnh sửa?',
-      'Đơn sẽ quay về trạng thái nháp, bạn có thể thêm/xóa lô.',
+      tr('Quay lại chỉnh sửa?'),
+      tr('Đơn sẽ quay về trạng thái nháp, bạn có thể thêm/xóa lô.'),
       [
-        { text: 'Huỷ', style: 'cancel' },
+        { text: tr('Huỷ'), style: 'cancel' },
         {
-          text: 'Đồng ý',
+          text: tr('Đồng ý'),
           onPress: () => {
             void revertPickingToDraft(pickingList.id).then(reportStatusChange)
           },
@@ -441,25 +443,25 @@ export default function PickingDetailScreen() {
     try {
       const result = await completePicking(pickingList.id)
       if (result.success) {
-        Alert.alert('Hoàn thành!', `Đã trừ ${result.deducted} mặt hàng.`)
+        Alert.alert(tr('Hoàn thành!'), tr('Đã trừ {deducted} mặt hàng.', { deducted: result.deducted }))
         return
       }
       if (result.closed !== undefined) {
-        const moved = result.movedTo ? ` Các mặt hàng đã trừ được chuyển sang đơn «${result.movedTo}».` : ''
+        const moved = result.movedTo ? tr(' Các mặt hàng đã trừ được chuyển sang đơn «{movedTo}».', { movedTo: result.movedTo }) : ''
         const next = result.closed
-          ? 'Đơn được đóng để không trừ hai lần. Hãy kiểm tra tồn và tạo đơn mới cho phần còn thiếu.'
-          : 'Đơn vẫn ở trạng thái Đang lấy với phần chưa trừ — kiểm tra và thử lại.'
+          ? tr('Đơn được đóng để không trừ hai lần. Hãy kiểm tra tồn và tạo đơn mới cho phần còn thiếu.')
+          : tr('Đơn vẫn ở trạng thái Đang lấy với phần chưa trừ — kiểm tra và thử lại.')
         Alert.alert(
-          'Trừ tồn không hoàn tất',
-          `Đã trừ ${result.deducted} mặt hàng.${moved}\nLỗi ${result.failed.length} mặt hàng:\n${result.failed.join('\n')}\n\n${next}`,
+          tr('Trừ tồn không hoàn tất'),
+          tr('Đã trừ {deducted} mặt hàng.{moved}\nLỗi {count} mặt hàng:\n{v}\n\n{next}', { deducted: result.deducted, moved, count: result.failed.length, v: result.failed.join('\n'), next }),
         )
         return
       }
       const reason =
         result.failed.length > 0
           ? result.failed.join('\n')
-          : 'Chưa có hàng nào được đánh dấu đã lấy.'
-      Alert.alert('Không thể trừ tồn', reason)
+          : tr('Chưa có hàng nào được đánh dấu đã lấy.')
+      Alert.alert(tr('Không thể trừ tồn'), reason)
     } finally {
       setIsCompleting(false)
     }
@@ -471,25 +473,25 @@ export default function PickingDetailScreen() {
     const unpickedCount = items.filter((i) => !i.is_picked).length
 
     if (pickedCount === 0) {
-      Alert.alert('Chưa có hàng nào được đánh dấu đã lấy.')
+      Alert.alert(tr('Chưa có hàng nào được đánh dấu đã lấy.'))
       return
     }
 
     if (unpickedCount > 0) {
       Alert.alert(
-        `Có ${unpickedCount} mặt hàng chưa lấy`,
-        `Chỉ trừ tồn kho cho ${pickedCount} mặt hàng đã lấy. Bỏ qua ${unpickedCount} mặt hàng chưa lấy?`,
+        tr('Có {unpickedCount} mặt hàng chưa lấy', { unpickedCount }),
+        tr('Chỉ trừ tồn kho cho {pickedCount} mặt hàng đã lấy. Bỏ qua {unpickedCount} mặt hàng chưa lấy?', { pickedCount, unpickedCount }),
         [
-          { text: 'Huỷ', style: 'cancel' },
-          { text: 'Tiếp tục', onPress: () => void runComplete() },
+          { text: tr('Huỷ'), style: 'cancel' },
+          { text: tr('Tiếp tục'), onPress: () => void runComplete() },
         ],
       )
       return
     }
 
-    Alert.alert('Hoàn thành đơn?', `Sẽ trừ tồn kho cho ${pickedCount} mặt hàng đã lấy.`, [
-      { text: 'Huỷ', style: 'cancel' },
-      { text: 'Hoàn thành', onPress: () => void runComplete() },
+    Alert.alert(tr('Hoàn thành đơn?'), tr('Sẽ trừ tồn kho cho {pickedCount} mặt hàng đã lấy.', { pickedCount }), [
+      { text: tr('Huỷ'), style: 'cancel' },
+      { text: tr('Hoàn thành'), onPress: () => void runComplete() },
     ])
   }
 
@@ -520,9 +522,9 @@ export default function PickingDetailScreen() {
   if (!pickingList) {
     return (
       <SafeAreaView style={[styles.emptyWrap, { backgroundColor: colors.bg }]}>
-        <Text style={{ color: colors.sub }}>Không tìm thấy đơn lấy hàng.</Text>
+        <Text style={{ color: colors.sub }}>{tr('Không tìm thấy đơn lấy hàng.')}</Text>
         <TouchableOpacity style={{ marginTop: 12 }} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.accent }}>← Quay lại</Text>
+          <Text style={{ color: colors.accent }}>{tr('← Quay lại')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     )
@@ -576,20 +578,19 @@ export default function PickingDetailScreen() {
             )}
             {pickingList.status === 'completed' && pickingList.completed_at ? (
               <Text style={[styles.completedAt, { color: colors.sub }]}>
-                ✅ Hoàn thành:{' '}
-                {new Date(pickingList.completed_at).toLocaleDateString('vi-VN', {
+                {tr('✅ Hoàn thành: {v}', { v: new Date(pickingList.completed_at).toLocaleDateString(locale(), {
                   day: '2-digit',
                   month: '2-digit',
                   year: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit',
-                })}
+                }) })}
               </Text>
             ) : null}
           </View>
         </View>
         <Text style={[styles.status, { color: colors.sub }]}>
-          Trạng thái: {statusLabel(pickingList.status)}
+          {tr('Trạng thái: {v}', { v: statusLabel(pickingList.status) })}
         </Text>
 
         {/* Add box — chỉ draft + canWrite */}
@@ -597,7 +598,7 @@ export default function PickingDetailScreen() {
           <View style={[styles.addBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
             {!selectedProduct ? (
               <>
-                <Text style={[styles.label, { color: colors.sub }]}>Thêm lô từ kho</Text>
+                <Text style={[styles.label, { color: colors.sub }]}>{tr('Thêm lô từ kho')}</Text>
                 <View style={styles.searchRow}>
                   <TextInput
                     style={[
@@ -607,7 +608,7 @@ export default function PickingDetailScreen() {
                     ]}
                     value={searchQuery}
                     onChangeText={setSearchQuery}
-                    placeholder="Tìm tên sản phẩm..."
+                    placeholder={tr('Tìm tên sản phẩm...')}
                     placeholderTextColor={colors.sub}
                     maxLength={100}
                   />
@@ -659,7 +660,7 @@ export default function PickingDetailScreen() {
         >
           {items.length === 0 ? (
             <Text style={{ color: colors.sub, textAlign: 'center', marginTop: 24 }}>
-              Chưa có lô trong đơn.
+              {tr('Chưa có lô trong đơn.')}
             </Text>
           ) : (
             groupedSections.map((section) => (
@@ -670,7 +671,7 @@ export default function PickingDetailScreen() {
                     </Text>
                   ) : null}
                   <Text style={[styles.zoneHeader, { color: colors.sub }]}>
-                    {section.zoneName} — Tầng {section.tier}
+                    {tr('{zoneName} — Tầng {tier}', { zoneName: section.zoneName, tier: section.tier })}
                   </Text>
                   {section.items.map((item) => {
                     const product =
@@ -734,7 +735,7 @@ export default function PickingDetailScreen() {
                                 ]}
                                 numberOfLines={2}
                               >
-                                {product?.name ?? 'Sản phẩm'}
+                                {product?.name ?? tr('Sản phẩm||1')}
                               </Text>
                             </TouchableOpacity>
                             {lotExpiry ? (
@@ -750,10 +751,9 @@ export default function PickingDetailScreen() {
                                   marginTop: 2,
                                 }}
                               >
-                                Hạn: {formatExpiryDate(lotExpiry)}
-                                {expiryStatus === 'expired' || expiryStatus === 'today'
+                                {tr('Hạn: {v}{v2}', { v: formatExpiryDate(lotExpiry), v2: expiryStatus === 'expired' || expiryStatus === 'today'
                                   ? ` · ${EXPIRY_STATUS_LABELS[expiryStatus]}`
-                                  : ''}
+                                  : '' })}
                               </Text>
                             ) : null}
                             {isEditingQty ? (
@@ -776,7 +776,7 @@ export default function PickingDetailScreen() {
                                   onBlur={() => handleQtyEditBlur(item.id, item.quantity_boxes)}
                                   onSubmitEditing={() => void handleSaveItemQty(item.id, item.quantity_boxes)}
                                 />
-                                <Text style={{ color: colors.sub, fontSize: 13 }}>thùng</Text>
+                                <Text style={{ color: colors.sub, fontSize: 13 }}>{tr('thùng')}</Text>
                                 <TouchableOpacity
                                   onPress={() => {
                                     if (qtyChanged) {
@@ -792,14 +792,14 @@ export default function PickingDetailScreen() {
                                       ✓
                                     </Text>
                                   ) : (
-                                    <Text style={{ color: colors.sub, fontSize: 13 }}>Huỷ</Text>
+                                    <Text style={{ color: colors.sub, fontSize: 13 }}>{tr('Huỷ')}</Text>
                                   )}
                                 </TouchableOpacity>
                               </View>
                             ) : canEditItems ? (
                               <View style={styles.qtyReadRow}>
                                 <Text style={[styles.itemQty, { color: colors.text }]}>
-                                  {item.quantity_boxes} thùng
+                                  {tr('{quantity_boxes} thùng', { quantity_boxes: item.quantity_boxes })}
                                 </Text>
                                 <TouchableOpacity
                                   onPress={() => {
@@ -819,7 +819,7 @@ export default function PickingDetailScreen() {
                               </View>
                             ) : (
                               <Text style={{ color: colors.sub, fontSize: 12, marginTop: 2 }}>
-                                {item.quantity_boxes} thùng
+                                {tr('{quantity_boxes} thùng', { quantity_boxes: item.quantity_boxes })}
                               </Text>
                             )}
                           </View>
@@ -840,20 +840,20 @@ export default function PickingDetailScreen() {
                   style={[styles.footerBtn, { backgroundColor: colors.accent }]}
                   onPress={requestStartPicking}
                 >
-                  <Text style={{ color: colors.card, fontWeight: '700' }}>Bắt đầu lấy hàng</Text>
+                  <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Bắt đầu lấy hàng')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.footerBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
                   onPress={requestDeleteList}
                 >
-                  <Text style={{ color: colors.text, fontWeight: '700' }}>Xóa đơn</Text>
+                  <Text style={{ color: colors.text, fontWeight: '700' }}>{tr('Xóa đơn')}</Text>
                 </TouchableOpacity>
               </>
             ) : null}
             {isInProgress ? (
               <>
                 <Text style={{ color: colors.sub, width: '100%', marginBottom: 4 }}>
-                  Đã lấy {pickedCount}/{totalCount}
+                  {tr('Đã lấy {pickedCount}/{totalCount}', { pickedCount, totalCount })}
                 </Text>
                 {canWrite && !isReadOnly ? (
                   <TouchableOpacity
@@ -865,7 +865,7 @@ export default function PickingDetailScreen() {
                     disabled={isCompleting}
                   >
                     <Text style={{ color: colors.text, fontWeight: '700' }}>
-                      ✏️ Quay lại chỉnh sửa
+                      {tr('✏️ Quay lại chỉnh sửa')}
                     </Text>
                   </TouchableOpacity>
                 ) : null}
@@ -878,27 +878,27 @@ export default function PickingDetailScreen() {
                   disabled={isCompleting}
                 >
                   <Text style={{ color: colors.card, fontWeight: '700' }}>
-                    {isCompleting ? 'Đang xử lý...' : 'Hoàn thành'}
+                    {isCompleting ? tr('Đang xử lý...') : tr('Hoàn thành')}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.footerBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
                   onPress={requestDeleteList}
                 >
-                  <Text style={{ color: colors.text, fontWeight: '700' }}>Xóa đơn</Text>
+                  <Text style={{ color: colors.text, fontWeight: '700' }}>{tr('Xóa đơn')}</Text>
                 </TouchableOpacity>
               </>
             ) : null}
             {isCompleted ? (
               <>
                 <Text style={{ color: colors.sub, width: '100%', marginBottom: 4 }}>
-                  Đã hoàn thành · {formatViDate(pickingList.updated_at)}
+                  {tr('Đã hoàn thành · {v}', { v: formatViDate(pickingList.updated_at) })}
                 </Text>
                 <TouchableOpacity
                   style={[styles.footerBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
                   onPress={requestDeleteList}
                 >
-                  <Text style={{ color: colors.text, fontWeight: '700' }}>Xóa đơn</Text>
+                  <Text style={{ color: colors.text, fontWeight: '700' }}>{tr('Xóa đơn')}</Text>
                 </TouchableOpacity>
               </>
             ) : null}

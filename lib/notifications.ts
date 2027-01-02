@@ -6,6 +6,7 @@ import { collectExpiryItems, type ExpiringEntryItem } from '../utils/expiryCount
 import { planExpiryReminders } from '../utils/expiryReminders'
 import { onExpiryDataWrite } from '../utils/dataWrites'
 import { todayISO } from '../utils/lotStatus'
+import { tr } from '../utils/i18n'
 
 export type AppSettings = {
   id: string
@@ -47,7 +48,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-        name: 'Cảnh báo hết hạn',
+        name: tr('Cảnh báo hết hạn'),
         importance: Notifications.AndroidImportance.DEFAULT,
       })
     }

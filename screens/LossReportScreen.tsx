@@ -18,6 +18,7 @@ import { useWriteOffStore } from '../stores/writeOffStore'
 import { isoExpiryToDisplay } from '../utils/dateUtils'
 import { formatSplitQtyLabel } from '../utils/qtyUnitUtils'
 import { reasonLabel, summarizeWriteOffs, type StockWriteOff } from '../utils/writeOff'
+import { tr, useLang } from '../utils/i18n'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -28,6 +29,7 @@ function formatTime(iso: string): string {
 
 /** What was written off in a month: by reason, by product, and each entry. */
 export default function LossReportScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const params = useRoute().params as { filterLocationId?: string | null } | undefined
   const { colors } = useThemeStore()
@@ -117,20 +119,20 @@ export default function LossReportScreen() {
   const summary = (
     <View>
       <View style={card}>
-        <Text style={[styles.cardTitle, { color: colors.sub }]}>Tổng đã huỷ trong tháng</Text>
+        <Text style={[styles.cardTitle, { color: colors.sub }]}>{tr('Tổng đã huỷ trong tháng')}</Text>
         <Text style={[styles.total, { color: colors.text }]}>
           {formatSplitQtyLabel(report.total.boxes, report.total.items)}
         </Text>
       </View>
       <View style={card}>
-        <Text style={[styles.cardTitle, { color: colors.sub }]}>Theo lý do</Text>
+        <Text style={[styles.cardTitle, { color: colors.sub }]}>{tr('Theo lý do')}</Text>
         {report.byReason.map((r) => line(r.reason, r.label, r))}
       </View>
       <View style={card}>
-        <Text style={[styles.cardTitle, { color: colors.sub }]}>Theo sản phẩm</Text>
+        <Text style={[styles.cardTitle, { color: colors.sub }]}>{tr('Theo sản phẩm')}</Text>
         {report.byProduct.map((p) => line(p.key, p.name, p))}
       </View>
-      <Text style={[styles.cardTitle, { color: colors.sub }]}>Từng lần huỷ</Text>
+      <Text style={[styles.cardTitle, { color: colors.sub }]}>{tr('Từng lần huỷ')}</Text>
     </View>
   )
 
@@ -140,28 +142,28 @@ export default function LossReportScreen() {
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
           <Text style={[styles.backText, { color: colors.accent }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.text }]}>Báo cáo thất thoát</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Báo cáo thất thoát')}</Text>
         <View style={styles.backBtn} />
       </View>
 
       {availability === 'missing' ? (
-        notice('Chưa dùng được ghi huỷ: database chưa được cài phần này. Các chức năng khác vẫn dùng bình thường.')
+        notice(tr('Chưa dùng được ghi huỷ: database chưa được cài phần này. Các chức năng khác vẫn dùng bình thường.'))
       ) : (
         <>
           <View style={styles.monthRow}>
-            <TouchableOpacity style={styles.monthBtn} onPress={() => shiftMonth(-1)} accessibilityLabel="Tháng trước">
+            <TouchableOpacity style={styles.monthBtn} onPress={() => shiftMonth(-1)} accessibilityLabel={tr('Tháng trước')}>
               <Text style={[styles.monthArrow, { color: colors.accent }]}>‹</Text>
             </TouchableOpacity>
             <Text style={[styles.month, { color: colors.text }]}>
-              Tháng {pad(month.getMonth() + 1)}/{month.getFullYear()}
+              {tr('Tháng {v}/{v2}', { v: pad(month.getMonth() + 1), v2: month.getFullYear() })}
             </Text>
-            <TouchableOpacity style={styles.monthBtn} onPress={() => shiftMonth(1)} accessibilityLabel="Tháng sau">
+            <TouchableOpacity style={styles.monthBtn} onPress={() => shiftMonth(1)} accessibilityLabel={tr('Tháng sau')}>
               <Text style={[styles.monthArrow, { color: colors.accent }]}>›</Text>
             </TouchableOpacity>
           </View>
           {places.length > 1 || locationId ? (
             <ScrollView horizontal style={styles.chips} contentContainerStyle={styles.chipRow}>
-              {chip(null, 'Tất cả kho')}
+              {chip(null, tr('Tất cả kho'))}
               {places.map(([id, name]) => chip(id, name))}
             </ScrollView>
           ) : null}
@@ -171,7 +173,7 @@ export default function LossReportScreen() {
             <View>
               {notice(error)}
               <TouchableOpacity onPress={() => void load()}>
-                <Text style={[styles.retry, { color: colors.accent }]}>Thử lại</Text>
+                <Text style={[styles.retry, { color: colors.accent }]}>{tr('Thử lại')}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -179,7 +181,7 @@ export default function LossReportScreen() {
               data={shown}
               keyExtractor={(row) => row.id}
               ListHeaderComponent={shown.length > 0 ? summary : null}
-              ListEmptyComponent={notice('Không có lần huỷ nào trong tháng này.')}
+              ListEmptyComponent={notice(tr('Không có lần huỷ nào trong tháng này.'))}
               contentContainerStyle={styles.content}
               renderItem={({ item }) => (
                 <View style={card}>
@@ -192,7 +194,7 @@ export default function LossReportScreen() {
                   </Text>
                   <Text style={[styles.meta, { color: colors.sub }]}>
                     {item.location_name ?? '—'} · {item.zone_name ?? '—'}
-                    {item.expiry_date ? ` · Hạn ${isoExpiryToDisplay(item.expiry_date)}` : ''}
+                    {item.expiry_date ? tr(' · Hạn {v}', { v: isoExpiryToDisplay(item.expiry_date) }) : ''}
                   </Text>
                 </View>
               )}

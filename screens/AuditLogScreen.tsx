@@ -21,11 +21,12 @@ import { useWarehouseStore } from '../stores/warehouseStore'
 import { supabase } from '../lib/supabase'
 import type { AuditLog } from '../types'
 import { normalizeText } from '../utils/textUtils'
+import { tr, useLang } from '../utils/i18n'
 
 type RouteParams = { filterProductId?: string; scannedBarcode?: string; scannedBarcodeAt?: number }
 
 const ACTION_ICON: Record<string, string> = { INSERT: '➕', UPDATE: '✏️', DELETE: '🗑️' }
-const TABLE_LABEL: Record<string, string> = { inventory_entries: 'Lô hàng', products: 'Sản phẩm' }
+const TABLE_LABEL: Record<string, string> = { get inventory_entries() { return tr('Lô hàng') }, get products() { return tr('Sản phẩm||1') } }
 
 function formatTime(iso: string): string {
   const d = new Date(iso)
@@ -58,9 +59,9 @@ function formatAuditEntry(entry: AuditLog, qtyUnit: string): string {
     const nQty = nd?.quantity_boxes as number | undefined
 
     if (action === 'INSERT')
-      return `Thêm lô · ${pName} · ${nZone} (${nLoc}) · ${nQty ?? '?'} ${qtyUnit}`
+      return tr('Thêm lô · {pName} · {nZone} ({nLoc}) · {v} {qtyUnit}', { pName, nZone, nLoc, v: nQty ?? '?', qtyUnit })
     if (action === 'DELETE')
-      return `Xóa lô · ${pName} · ${oZone} (${(od?._location_name ?? '') as string}) · ${oQty ?? '?'} ${qtyUnit}`
+      return tr('Xóa lô · {pName} · {oZone} ({v}) · {v2} {qtyUnit}', { pName, oZone, v: (od?._location_name ?? '') as string, v2: oQty ?? '?', qtyUnit })
 
     if (action === 'UPDATE' && od && nd) {
       const fields = getChangedFields(od, nd)
@@ -68,12 +69,12 @@ function formatAuditEntry(entry: AuditLog, qtyUnit: string): string {
       const zoneChanged = fields.includes('zone_id')
 
       if (qtyChanged && zoneChanged)
-        return `Chuyển ${pName}: ${oZone} → ${nZone} · ${oQty} → ${nQty} ${qtyUnit}`
+        return tr('Chuyển {pName}: {oZone} → {nZone} · {oQty} → {nQty} {qtyUnit}', { pName, oZone, nZone, oQty, nQty, qtyUnit })
       if (zoneChanged)
-        return `Chuyển ${pName}: ${oZone} → ${nZone}`
+        return tr('Chuyển {pName}: {oZone} → {nZone}', { pName, oZone, nZone })
       if (qtyChanged)
-        return `Số ${qtyUnit} ${pName}: ${oQty} → ${nQty} ${qtyUnit}`
-      return `Sửa lô · ${pName} · ${nZone}`
+        return tr('Số {qtyUnit} {pName}: {oQty} → {nQty} {qtyUnit}', { qtyUnit, pName, oQty, nQty })
+      return tr('Sửa lô · {pName} · {nZone}', { pName, nZone })
     }
   }
 
@@ -82,18 +83,18 @@ function formatAuditEntry(entry: AuditLog, qtyUnit: string): string {
     const nName = (nd?.name ?? '') as string
     const name = nName || oName
 
-    if (action === 'INSERT') return `Thêm sản phẩm · ${nName}`
-    if (action === 'DELETE') return `Xóa sản phẩm · ${oName}`
+    if (action === 'INSERT') return tr('Thêm sản phẩm · {nName}', { nName })
+    if (action === 'DELETE') return tr('Xóa sản phẩm · {oName}', { oName })
 
     if (action === 'UPDATE' && od && nd) {
       const fields = getChangedFields(od, nd)
       if (fields.includes('name'))
-        return `Đổi tên: ${oName} → ${nName}`
+        return tr('Đổi tên: {oName} → {nName}', { oName, nName })
       if (fields.includes('is_discontinued') && nd.is_discontinued === true)
-        return `Ngừng kinh doanh · ${name}`
+        return tr('Ngừng kinh doanh · {name}', { name })
       if (fields.includes('is_discontinued') && nd.is_discontinued === false)
-        return `Khôi phục kinh doanh · ${name}`
-      return `Sửa sản phẩm · ${name}`
+        return tr('Khôi phục kinh doanh · {name}', { name })
+      return tr('Sửa sản phẩm · {name}', { name })
     }
   }
 
@@ -117,6 +118,7 @@ function SearchableDropdownModal({
   title: string
   colors: Record<string, string>
 }) {
+  useLang()
   const [search, setSearch] = useState('')
   const inputRef = useRef<TextInput>(null)
 
@@ -147,13 +149,13 @@ function SearchableDropdownModal({
             style={[modalStyles.searchInput, { backgroundColor: colors.bg, color: colors.text, borderColor: colors.border }]}
             value={search}
             onChangeText={setSearch}
-            placeholder="Tìm kiếm..."
+            placeholder={tr('Tìm kiếm...')}
             placeholderTextColor={colors.sub}
             autoCorrect={false}
             maxLength={100}
           />
           {filtered.length === 0 ? (
-            <Text style={[modalStyles.emptyText, { color: colors.sub }]}>Không tìm thấy kết quả</Text>
+            <Text style={[modalStyles.emptyText, { color: colors.sub }]}>{tr('Không tìm thấy kết quả')}</Text>
           ) : (
             <FlatList
               data={filtered}
@@ -177,6 +179,7 @@ function SearchableDropdownModal({
 }
 
 export default function AuditLogScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const route = useRoute()
   const params = (route.params as RouteParams) ?? {}
@@ -299,7 +302,7 @@ export default function AuditLogScreen() {
         setPages({})
         setCurrentPage(0)
       } else {
-        Alert.alert('Không tìm thấy', 'Không tìm thấy sản phẩm với mã này')
+        Alert.alert(tr('Không tìm thấy'), tr('Không tìm thấy sản phẩm với mã này'))
       }
     })()
   }, [params.scannedBarcode, params.scannedBarcodeAt, searchByBarcode, navigation])
@@ -347,39 +350,39 @@ export default function AuditLogScreen() {
 
   // Dropdown options
   const modeOptions: DropdownOption[] = [
-    { id: 'all', label: 'Tất cả' },
-    { id: 'warehouse', label: 'Kho' },
-    { id: 'market', label: 'Siêu thị' },
+    { id: 'all', label: tr('Tất cả') },
+    { id: 'warehouse', label: tr('Kho') },
+    { id: 'market', label: tr('Siêu thị') },
   ]
   const locationOptions: DropdownOption[] = [
-    { id: '__all__', label: 'Tất cả kho' },
+    { id: '__all__', label: tr('Tất cả kho') },
     ...filterLocations.map((l) => ({ id: l.id, label: l.name })),
   ]
   const userOptions: DropdownOption[] = [
-    { id: '__all__', label: uniqueUserNames.length === 0 ? 'Tất cả (chưa có lịch sử)' : 'Tất cả' },
+    { id: '__all__', label: uniqueUserNames.length === 0 ? tr('Tất cả (chưa có lịch sử)') : tr('Tất cả') },
     ...uniqueUserNames.map((n) => ({ id: n, label: n })),
   ]
   const productDropdownOptions: DropdownOption[] = [
-    { id: '__all__', label: 'Tất cả' },
+    { id: '__all__', label: tr('Tất cả') },
     ...productOptions.map((p) => ({ id: p.id, label: p.name })),
   ]
 
   // Display labels
   const modeLabel =
-    filterMode === 'warehouse' ? 'Kho' : filterMode === 'market' ? 'Siêu thị' : 'Tất cả'
+    filterMode === 'warehouse' ? tr('Kho') : filterMode === 'market' ? tr('Siêu thị') : tr('Tất cả')
   const locationLabel = filterLocationId
-    ? filterLocations.find((l) => l.id === filterLocationId)?.name ?? 'Tất cả kho'
-    : 'Tất cả kho'
-  const userLabel = filterChangedBy ?? (uniqueUserNames.length === 0 ? 'Tất cả (chưa có lịch sử)' : 'Tất cả')
-  const productLabel = filterProductId ? productOptions.find((p) => p.id === filterProductId)?.name ?? 'Tất cả' : 'Tất cả'
+    ? filterLocations.find((l) => l.id === filterLocationId)?.name ?? tr('Tất cả kho')
+    : tr('Tất cả kho')
+  const userLabel = filterChangedBy ?? (uniqueUserNames.length === 0 ? tr('Tất cả (chưa có lịch sử)') : tr('Tất cả'))
+  const productLabel = filterProductId ? productOptions.find((p) => p.id === filterProductId)?.name ?? tr('Tất cả') : tr('Tất cả')
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.topSpacer} />
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Lịch sử thay đổi</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Lịch sử thay đổi')}</Text>
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.card }]} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -399,7 +402,7 @@ export default function AuditLogScreen() {
           </View>
 
           <View style={styles.filterCol}>
-            <Text style={[styles.filterLabel, { color: colors.sub }]}>Kho</Text>
+            <Text style={[styles.filterLabel, { color: colors.sub }]}>{tr('Kho')}</Text>
             <Pressable
               style={[styles.filterBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
               onPress={() => setActiveModal('location')}
@@ -411,7 +414,7 @@ export default function AuditLogScreen() {
 
         <View style={styles.filtersRow}>
           <View style={styles.filterCol}>
-            <Text style={[styles.filterLabel, { color: colors.sub }]}>Người</Text>
+            <Text style={[styles.filterLabel, { color: colors.sub }]}>{tr('Người')}</Text>
             <Pressable
               style={[styles.filterBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
               onPress={() => setActiveModal('user')}
@@ -422,7 +425,7 @@ export default function AuditLogScreen() {
 
           <View style={styles.filterCol}>
             <View style={styles.filterLabelRow}>
-              <Text style={[styles.filterLabel, { color: colors.sub }]}>Sản phẩm</Text>
+              <Text style={[styles.filterLabel, { color: colors.sub }]}>{tr('Sản phẩm||1')}</Text>
               <TouchableOpacity onPress={handleScanBarcode} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                 <Text style={styles.cameraIcon}>📷</Text>
               </TouchableOpacity>
@@ -442,7 +445,7 @@ export default function AuditLogScreen() {
         {isLoading ? (
           <ActivityIndicator size="large" color={colors.accent} style={{ marginTop: 40 }} />
         ) : currentEntries.length === 0 ? (
-          <Text style={[styles.emptyText, { color: colors.sub }]}>Chưa có lịch sử thay đổi</Text>
+          <Text style={[styles.emptyText, { color: colors.sub }]}>{tr('Chưa có lịch sử thay đổi')}</Text>
         ) : (
           currentEntries.map((entry) => (
             <View key={entry.id} style={[styles.entryCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -450,7 +453,7 @@ export default function AuditLogScreen() {
                 <Text style={styles.entryIcon}>{ACTION_ICON[entry.action] ?? '❓'}</Text>
                 <View style={styles.entryInfo}>
                   <Text style={[styles.entryUser, { color: colors.text }]}>
-                    {entry.changed_by_name ?? 'Không rõ'}
+                    {entry.changed_by_name ?? tr('Không rõ')}
                   </Text>
                   <Text style={[styles.entryDesc, { color: colors.text }]}>
                     {formatAuditEntry(entry, qtyUnit)}
@@ -474,7 +477,7 @@ export default function AuditLogScreen() {
         >
           <Text style={[styles.pageBtnText, { color: colors.text }]}>←</Text>
         </TouchableOpacity>
-        <Text style={[styles.pageLabel, { color: colors.sub }]}>Trang {currentPage + 1}</Text>
+        <Text style={[styles.pageLabel, { color: colors.sub }]}>{tr('Trang {page}', { page: currentPage + 1 })}</Text>
         <TouchableOpacity
           style={[styles.pageBtn, { opacity: canGoOlder ? 1 : 0.3 }]}
           disabled={!canGoOlder}
@@ -487,7 +490,7 @@ export default function AuditLogScreen() {
       {/* Modal dropdowns */}
       <SearchableDropdownModal
         visible={activeModal === 'mode'}
-        title="Chọn mode"
+        title={tr('Chọn mode')}
         options={modeOptions}
         colors={colors}
         onSelect={(id) => setFilterMode(id as 'all' | 'warehouse' | 'market')}
@@ -495,7 +498,7 @@ export default function AuditLogScreen() {
       />
       <SearchableDropdownModal
         visible={activeModal === 'location'}
-        title="Chọn kho"
+        title={tr('Chọn kho')}
         options={locationOptions}
         colors={colors}
         onSelect={(id) => applyFilterLocation(id === '__all__' ? null : id)}
@@ -503,7 +506,7 @@ export default function AuditLogScreen() {
       />
       <SearchableDropdownModal
         visible={activeModal === 'user'}
-        title="Người thay đổi"
+        title={tr('Người thay đổi')}
         options={userOptions}
         colors={colors}
         onSelect={(id) => applyFilterUser(id === '__all__' ? null : id)}
@@ -511,7 +514,7 @@ export default function AuditLogScreen() {
       />
       <SearchableDropdownModal
         visible={activeModal === 'product'}
-        title="Sản phẩm"
+        title={tr('Sản phẩm||1')}
         options={productDropdownOptions}
         colors={colors}
         onSelect={(id) => applyFilterProduct(id === '__all__' ? null : id)}

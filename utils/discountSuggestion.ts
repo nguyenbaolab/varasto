@@ -10,6 +10,7 @@ import {
   todayISO,
   type ExpiryProduct,
 } from './lotStatus'
+import { tr } from './i18n'
 
 /** Lots with `maxDays` or fewer days left (and more than the level below) get `percent`. */
 export type DiscountLevel = { maxDays: number; percent: number }
@@ -93,16 +94,16 @@ export function suggestDiscount({
 
 /** Null when the levels can be saved, otherwise what is wrong (shown to the user). */
 export function discountLevelsError(levels: readonly DiscountLevel[]): string | null {
-  if (levels.length !== DEFAULT_DISCOUNT_LEVELS.length) return 'Cần đủ 3 mức.'
+  if (levels.length !== DEFAULT_DISCOUNT_LEVELS.length) return tr('Cần đủ 3 mức.')
   let previous = -1
   for (const [index, { maxDays, percent }] of levels.entries()) {
-    const name = `Mức ${index + 1}`
+    const name = tr('Mức {v}', { v: index + 1 })
     if (!Number.isInteger(maxDays) || maxDays < 0 || maxDays > MAX_LEVEL_DAYS) {
-      return `${name}: số ngày phải là số nguyên từ 0 đến ${MAX_LEVEL_DAYS}.`
+      return tr('{name}: số ngày phải là số nguyên từ 0 đến {MAX_LEVEL_DAYS}.', { name, MAX_LEVEL_DAYS })
     }
-    if (maxDays <= previous) return `${name}: số ngày phải lớn hơn mức trước, các mốc không được chồng nhau.`
+    if (maxDays <= previous) return tr('{name}: số ngày phải lớn hơn mức trước, các mốc không được chồng nhau.', { name })
     if (!Number.isInteger(percent) || percent < 1 || percent > 99) {
-      return `${name}: % giảm phải là số nguyên từ 1 đến 99.`
+      return tr('{name}: % giảm phải là số nguyên từ 1 đến 99.', { name })
     }
     previous = maxDays
   }
@@ -127,6 +128,6 @@ export function parseDiscountLevels(drafts: readonly DiscountLevelDraft[]): Disc
 export function discountLevelRanges(levels: readonly DiscountLevel[]): string[] {
   return levels.map((level, index) => {
     const from = index === 0 ? 0 : levels[index - 1].maxDays + 1
-    return from === level.maxDays ? `${from} ngày` : `${from}–${level.maxDays} ngày`
+    return from === level.maxDays ? tr('{from} ngày', { from }) : tr('{from}–{maxDays} ngày', { from, maxDays: level.maxDays })
   })
 }

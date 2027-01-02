@@ -1,6 +1,7 @@
 /** What the shared discount box reads and writes. */
 
 import { currentDiscountPercent, type DiscountFields, type DiscountSuggestion } from './discountSuggestion'
+import { tr } from './i18n'
 
 export type DiscountValue = { is_price_reduced: boolean; discount_percent: number | null }
 
@@ -11,7 +12,7 @@ export function parsePercentInput(raw: string): PercentInput {
   const text = raw.trim().replace(',', '.')
   if (!text) return { percent: null, error: null }
   const value = /^\d{1,3}(\.\d{1,2})?$/.test(text) ? Number(text) : NaN
-  if (!(value >= 0 && value <= 100)) return { percent: null, error: 'Nhập % giảm từ 0 đến 100.' }
+  if (!(value >= 0 && value <= 100)) return { percent: null, error: tr('Nhập % giảm từ 0 đến 100.') }
   return { percent: value, error: null }
 }
 
@@ -37,7 +38,7 @@ export function sameDiscount(a: DiscountFields, b: DiscountFields): boolean {
 }
 
 export function describeDiscount(lot: DiscountFields): string {
-  if (!lot.is_price_reduced) return 'chưa giảm giá'
+  if (!lot.is_price_reduced) return tr('chưa giảm giá')
   const percent = currentDiscountPercent(lot)
-  return percent === null ? 'đã giảm giá' : `giảm ${percent}%`
+  return percent === null ? tr('đã giảm giá') : tr('giảm {percent}%', { percent })
 }

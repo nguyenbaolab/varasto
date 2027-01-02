@@ -21,6 +21,7 @@ import {
   suggestLotForPicking,
 } from '../utils/pickingOrder'
 import { useTodayKey } from '../lib/useTodayKey'
+import { tr, useLang } from '../utils/i18n'
 
 export type LotPickerSelection = { entry: InventoryEntry; qty: number }
 
@@ -44,6 +45,7 @@ export default function LotPickerModal({
   onClose,
   onConfirm,
 }: LotPickerModalProps) {
+  useLang()
   const { colors } = useThemeStore()
   const [tickedLotIds, setTickedLotIds] = useState<Set<string>>(new Set())
   const [lotQtyInputs, setLotQtyInputs] = useState<Record<string, string>>({})
@@ -84,11 +86,11 @@ export default function LotPickerModal({
   function confirmOverdue(count: number): Promise<boolean> {
     return new Promise((resolve) => {
       Alert.alert(
-        'Lô đã quá hạn',
-        `Bạn đang chọn ${count} lô đã quá hạn. Vẫn thêm vào đơn lấy hàng?`,
+        tr('Lô đã quá hạn'),
+        tr('Bạn đang chọn {count} lô đã quá hạn. Vẫn thêm vào đơn lấy hàng?', { count }),
         [
-          { text: 'Huỷ', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Vẫn thêm', style: 'destructive', onPress: () => resolve(true) },
+          { text: tr('Huỷ'), style: 'cancel', onPress: () => resolve(false) },
+          { text: tr('Vẫn thêm'), style: 'destructive', onPress: () => resolve(true) },
         ],
         { cancelable: true, onDismiss: () => resolve(false) },
       )
@@ -102,13 +104,13 @@ export default function LotPickerModal({
       const raw = lotQtyInputs[entry.id]?.trim() ?? '1'
       const qty = Number(raw)
       if (!Number.isFinite(qty) || qty <= 0 || qty !== Math.floor(qty)) {
-        Alert.alert('Số thùng không hợp lệ', 'Số thùng phải là số nguyên lớn hơn 0.')
+        Alert.alert(tr('Số thùng không hợp lệ'), tr('Số thùng phải là số nguyên lớn hơn 0.'))
         return
       }
       if (qty > entry.quantity_boxes) {
         Alert.alert(
-          'Vượt tồn kho',
-          `${entry.zone?.name ?? 'Lô'} · Tầng ${entry.tier}: chỉ còn ${entry.quantity_boxes} thùng.`,
+          tr('Vượt tồn kho'),
+          tr('{v} · Tầng {tier}: chỉ còn {quantity_boxes} thùng.', { v: entry.zone?.name ?? tr('Lô'), tier: entry.tier, quantity_boxes: entry.quantity_boxes }),
         )
         return
       }
@@ -163,14 +165,13 @@ export default function LotPickerModal({
 
             {everyLotOverdue ? (
               <Text style={{ color: colors.statusExpired, fontSize: 13, marginBottom: 8 }}>
-                Mọi lô còn hàng đều đã quá hạn nên không chọn sẵn lô nào. Nên lấy khỏi kệ; nếu
-                vẫn cần lấy, hãy tự chọn và xác nhận.
+                {tr('Mọi lô còn hàng đều đã quá hạn nên không chọn sẵn lô nào. Nên lấy khỏi kệ; nếu vẫn cần lấy, hãy tự chọn và xác nhận.')}
               </Text>
             ) : null}
 
             <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 400 }}>
               {lots.length === 0 ? (
-                <Text style={{ color: colors.sub, padding: 16 }}>Không có lô nào trong kho.</Text>
+                <Text style={{ color: colors.sub, padding: 16 }}>{tr('Không có lô nào trong kho.')}</Text>
               ) : (
                 sortedLots.map((entry) => {
                   const expiryStatus = getExpiryStatus(entry.expiry_date, 1, today)
@@ -206,13 +207,12 @@ export default function LotPickerModal({
                             fontSize: 13,
                           }}
                         >
-                          {entry.zone?.name ?? 'Zone'} · Tầng {entry.tier}
+                          {tr('{v} · Tầng {tier}', { v: entry.zone?.name ?? 'Zone', tier: entry.tier })}
                         </Text>
                         <Text style={{ color: colors.sub, fontSize: 12, marginTop: 2 }}>
-                          Tồn: {entry.quantity_boxes} thùng
-                          {entry.expiry_date
-                            ? ` · Hạn: ${formatExpiryDate(entry.expiry_date)}`
-                            : ' · Không có hạn'}
+                          {tr('Tồn: {quantity_boxes} thùng{v}', { quantity_boxes: entry.quantity_boxes, v: entry.expiry_date
+                            ? tr(' · Hạn: {v}', { v: formatExpiryDate(entry.expiry_date) })
+                            : tr(' · Không có hạn') })}
                         </Text>
                         {expiryStatus === 'expired' || expiryStatus === 'today' ? (
                           <Text
@@ -229,12 +229,12 @@ export default function LotPickerModal({
                         ) : null}
                         {entry.id === suggestedId ? (
                           <Text style={{ color: colors.accent, fontSize: 12, marginTop: 2 }}>
-                            Gợi ý lấy trước
+                            {tr('Gợi ý lấy trước')}
                           </Text>
                         ) : null}
                         {alreadyAdded ? (
                           <Text style={{ color: colors.sub, fontSize: 12, marginTop: 2 }}>
-                            Đã thêm
+                            {tr('Đã thêm')}
                           </Text>
                         ) : null}
                       </View>
@@ -275,8 +275,8 @@ export default function LotPickerModal({
             >
               <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>
                 {tickedLotIds.size > 0
-                  ? `Thêm ${tickedLotIds.size} lô`
-                  : 'Chưa chọn lô nào'}
+                  ? tr('Thêm {size} lô', { size: tickedLotIds.size })
+                  : tr('Chưa chọn lô nào')}
               </Text>
             </TouchableOpacity>
           </View>

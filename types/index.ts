@@ -1,5 +1,6 @@
 import { getExpiryStatus, type ExpiryStatus } from '../utils/lotStatus'
 import { isoExpiryToDisplay } from '../utils/dateUtils'
+import { tr } from '../utils/i18n'
 
 export type Location = {
   id: string
@@ -242,7 +243,7 @@ export function getCombinedStatusRank(status: CombinedStatus): number {
 }
 
 export function formatExpiryDate(expiryDate?: string | null): string {
-  return isoExpiryToDisplay(expiryDate) || 'Không hạn'
+  return isoExpiryToDisplay(expiryDate) || tr('Không hạn')
 }
 
 export const ZONE_COLORS = [

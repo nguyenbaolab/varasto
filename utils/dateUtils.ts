@@ -1,4 +1,5 @@
 import { parseIsoDate } from './lotStatus'
+import { tr } from './i18n'
 
 /** ISO YYYY-MM-DD → DD/MM/YYYY cho ô edit (rỗng nếu không có hạn). */
 export function isoExpiryToDisplay(iso?: string | null): string {
@@ -29,7 +30,7 @@ export function checkExpiryInput(raw: string, now: Date = new Date()): ExpiryInp
   const full = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/.exec(value)
   const monthYear = /^(\d{1,2})[/.-](\d{4})$/.exec(value)
   if (!full && !monthYear) {
-    return { iso: null, error: 'Nhập hạn dạng DD/MM/YYYY hoặc MM/YYYY.' }
+    return { iso: null, error: tr('Nhập hạn dạng DD/MM/YYYY hoặc MM/YYYY.') }
   }
 
   const day = full ? Number(full[1]) : 1
@@ -37,15 +38,15 @@ export function checkExpiryInput(raw: string, now: Date = new Date()): ExpiryInp
   const year = Number(full ? full[4] : monthYear![2])
 
   if (month < 1 || month > 12) {
-    return { iso: null, error: `Tháng ${month} không tồn tại.` }
+    return { iso: null, error: tr('Tháng {month} không tồn tại.', { month }) }
   }
   const { min, max } = expiryYearRange(now)
   if (year < min || year > max) {
-    return { iso: null, error: `Năm ${year} không hợp lý (từ ${min} đến ${max}).` }
+    return { iso: null, error: tr('Năm {year} không hợp lý (từ {min} đến {max}).', { year, min, max }) }
   }
   const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   if (!parseIsoDate(iso)) {
-    return { iso: null, error: `Ngày ${day}/${month}/${year} không tồn tại.` }
+    return { iso: null, error: tr('Ngày {day}/{month}/{year} không tồn tại.', { day, month, year }) }
   }
   return { iso, error: null }
 }

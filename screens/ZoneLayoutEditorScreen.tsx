@@ -18,6 +18,7 @@ import { useThemeStore } from '../stores/themeStore'
 import { useIsReadOnly } from '../stores/authStore'
 import { ZoneCell } from '../types'
 import { normalizeText } from '../utils/textUtils'
+import { tr, useLang } from '../utils/i18n'
 
 const H_PADDING = 16
 const CONFLICT = '#EF4444'
@@ -95,6 +96,7 @@ function conflictCellKeysFromOccupancy(occ: Map<string, string[]>): Set<string> 
 }
 
 export default function ZoneLayoutEditorScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const route = useRoute<any>()
   const { width: screenWidth } = useWindowDimensions()
@@ -128,7 +130,7 @@ export default function ZoneLayoutEditorScreen() {
 
   useEffect(() => {
     if (isReadOnly) {
-      Alert.alert('Bạn không có quyền thực hiện thao tác này')
+      Alert.alert(tr('Bạn không có quyền thực hiện thao tác này'))
       navigation.goBack()
     }
   }, [isReadOnly, navigation])
@@ -232,7 +234,7 @@ export default function ZoneLayoutEditorScreen() {
     const newCells = cellsFromAnchor(shape, row, col)
     for (const c of newCells) {
       if (c.row < 1 || c.row > gridRows || c.col < 1 || c.col > gridCols) {
-        setToast('Zone không vừa vị trí này')
+        setToast(tr('Zone không vừa vị trí này'))
         return
       }
     }
@@ -249,7 +251,7 @@ export default function ZoneLayoutEditorScreen() {
 
   async function onConfirm() {
     if (conflictZoneIds.size > 0) {
-      Alert.alert('Chồng lên nhau', 'Còn zone chồng nhau, vui lòng xếp lại trước khi lưu')
+      Alert.alert(tr('Chồng lên nhau'), tr('Còn zone chồng nhau, vui lòng xếp lại trước khi lưu'))
       return
     }
     if (!locationId) return
@@ -272,7 +274,7 @@ export default function ZoneLayoutEditorScreen() {
     markOwnMutation?.()
     const { error } = await batchUpdateZoneCells(locationId, updates)
     if (error) {
-      Alert.alert('Lỗi', error)
+      Alert.alert(tr('Lỗi'), error)
       return
     }
     navigation.goBack()
@@ -356,7 +358,7 @@ export default function ZoneLayoutEditorScreen() {
   if (!locationId) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-        <Text style={{ color: colors.text, padding: 16 }}>Thiếu locationId</Text>
+        <Text style={{ color: colors.text, padding: 16 }}>{tr('Thiếu locationId')}</Text>
       </SafeAreaView>
     )
   }
@@ -364,9 +366,9 @@ export default function ZoneLayoutEditorScreen() {
   if (!location) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-        <Text style={{ color: colors.text, padding: 16 }}>Không tìm thấy kho.</Text>
+        <Text style={{ color: colors.text, padding: 16 }}>{tr('Không tìm thấy kho.')}</Text>
         <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 16 }}>
-          <Text style={{ color: colors.accent }}>Quay lại</Text>
+          <Text style={{ color: colors.accent }}>{tr('Quay lại')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
     )
@@ -380,12 +382,12 @@ export default function ZoneLayoutEditorScreen() {
       >
         <View style={styles.topSpacer} />
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>Sắp xếp Zone</Text>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>{tr('Sắp xếp Zone')}</Text>
           <TouchableOpacity
             style={[styles.confirmHeaderBtn, { backgroundColor: colors.accent }]}
             onPress={onConfirm}
           >
-            <Text style={styles.confirmHeaderBtnText}>Xác nhận</Text>
+            <Text style={styles.confirmHeaderBtnText}>{tr('Xác nhận')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -411,7 +413,7 @@ export default function ZoneLayoutEditorScreen() {
               ]}
               value={zoneSearchQuery}
               onChangeText={setZoneSearchQuery}
-              placeholder="Tìm zone theo tên..."
+              placeholder={tr('Tìm zone theo tên...')}
               placeholderTextColor={colors.sub}
               autoCapitalize="none"
               autoCorrect={false}
@@ -430,7 +432,7 @@ export default function ZoneLayoutEditorScreen() {
         </View>
 
         {filteredZoneIds.length === 0 && zoneSearchQuery.trim().length > 0 ? (
-          <Text style={[styles.zoneSearchEmpty, { color: colors.sub }]}>Không tìm thấy zone</Text>
+          <Text style={[styles.zoneSearchEmpty, { color: colors.sub }]}>{tr('Không tìm thấy zone')}</Text>
         ) : (
         <ScrollView
           horizontal

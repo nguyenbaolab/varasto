@@ -14,15 +14,16 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import { useThemeStore } from '../stores/themeStore'
 import { useAuthStore, useIsAdmin } from '../stores/authStore'
 import type { UserProfile, UserProfileWithEmail, UserRole } from '../types'
+import { tr, useLang } from '../utils/i18n'
 
 function emailLocalPart(email: string): string {
   return email.split('@')[0] ?? email
 }
 
 function formatLastLogin(iso: string | null): string {
-  if (!iso) return 'Chưa đăng nhập'
+  if (!iso) return tr('Chưa đăng nhập')
   const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return 'Chưa đăng nhập'
+  if (Number.isNaN(d.getTime())) return tr('Chưa đăng nhập')
   const dd = String(d.getDate()).padStart(2, '0')
   const mm = String(d.getMonth() + 1).padStart(2, '0')
   const yyyy = d.getFullYear()
@@ -68,6 +69,7 @@ function showAdminSwitch(viewer: UserProfile, target: UserProfileWithEmail): boo
 }
 
 export default function UserManagementScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const isAdmin = useIsAdmin()
@@ -81,7 +83,7 @@ export default function UserManagementScreen() {
 
   useEffect(() => {
     if (!isAdmin) {
-      Alert.alert('Bạn không có quyền truy cập')
+      Alert.alert(tr('Bạn không có quyền truy cập'))
       navigation.goBack()
     }
   }, [isAdmin, navigation])
@@ -90,7 +92,7 @@ export default function UserManagementScreen() {
     const err = await fetchUsers()
     if (err) {
       if (__DEV__) console.log('[UserManagement] fetchUsers failed:', err)
-      Alert.alert('Không thể tải danh sách người dùng')
+      Alert.alert(tr('Không thể tải danh sách người dùng'))
     }
   }, [fetchUsers])
 
@@ -109,7 +111,7 @@ export default function UserManagementScreen() {
 
   async function handleUpdateError(err: string | null) {
     if (err) {
-      Alert.alert('Không có quyền thực hiện thao tác này')
+      Alert.alert(tr('Không có quyền thực hiện thao tác này'))
       await loadUsers()
     }
   }
@@ -117,18 +119,18 @@ export default function UserManagementScreen() {
   function onGuestSwitchChange(user: UserProfileWithEmail, newValue: boolean) {
     const name = emailLocalPart(user.email)
     if (newValue) {
-      Alert.alert('Xác nhận', `Chuyển ${name} thành Guest?`, [
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Xác nhận'), tr('Chuyển {name} thành Guest?', { name }), [
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Xác nhận',
+          text: tr('Xác nhận'),
           onPress: () => void updateUserRole(user.id, 'guest').then(handleUpdateError),
         },
       ])
     } else {
-      Alert.alert('Xác nhận', `Chuyển ${name} thành Staff?`, [
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Xác nhận'), tr('Chuyển {name} thành Staff?', { name }), [
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Xác nhận',
+          text: tr('Xác nhận'),
           onPress: () => void updateUserRole(user.id, 'staff').then(handleUpdateError),
         },
       ])
@@ -138,18 +140,18 @@ export default function UserManagementScreen() {
   function onDisabledSwitchChange(user: UserProfileWithEmail, newValue: boolean) {
     const name = emailLocalPart(user.email)
     if (newValue) {
-      Alert.alert('Xác nhận', `Vô hiệu hóa ${name}?`, [
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Xác nhận'), tr('Vô hiệu hóa {name}?', { name }), [
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Xác nhận',
+          text: tr('Xác nhận'),
           onPress: () => void updateUserDisabled(user.id, true).then(handleUpdateError),
         },
       ])
     } else {
-      Alert.alert('Xác nhận', `Kích hoạt lại ${name}?`, [
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Xác nhận'), tr('Kích hoạt lại {name}?', { name }), [
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Xác nhận',
+          text: tr('Xác nhận'),
           onPress: () => void updateUserDisabled(user.id, false).then(handleUpdateError),
         },
       ])
@@ -159,18 +161,18 @@ export default function UserManagementScreen() {
   function onAdminSwitchChange(user: UserProfileWithEmail, newValue: boolean) {
     const name = emailLocalPart(user.email)
     if (newValue) {
-      Alert.alert('Xác nhận', `Cấp quyền Admin cho ${name}?`, [
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Xác nhận'), tr('Cấp quyền Admin cho {name}?', { name }), [
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Xác nhận',
+          text: tr('Xác nhận'),
           onPress: () => void updateUserRole(user.id, 'admin').then(handleUpdateError),
         },
       ])
     } else {
-      Alert.alert('Xác nhận', `Thu quyền Admin của ${name} (về Staff)?`, [
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Xác nhận'), tr('Thu quyền Admin của {name} (về Staff)?', { name }), [
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Xác nhận',
+          text: tr('Xác nhận'),
           onPress: () => void updateUserRole(user.id, 'staff').then(handleUpdateError),
         },
       ])
@@ -192,9 +194,9 @@ export default function UserManagementScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Quản lý người dùng</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Quản lý người dùng')}</Text>
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.card }]} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -205,7 +207,7 @@ export default function UserManagementScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
           {users.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.sub }]}>Không có người dùng nào</Text>
+            <Text style={[styles.empty, { color: colors.sub }]}>{tr('Không có người dùng nào')}</Text>
           ) : (
             users.map((user) => {
               const badge = roleBadge(user.role)
@@ -231,20 +233,20 @@ export default function UserManagementScreen() {
                       <>
                         <Text style={[styles.metaDot, { color: colors.sub }]}>·</Text>
                         <View style={[styles.badge, { backgroundColor: '#EF444422' }]}>
-                          <Text style={[styles.badgeText, { color: '#EF4444' }]}>Đã vô hiệu hóa</Text>
+                          <Text style={[styles.badgeText, { color: '#EF4444' }]}>{tr('Đã vô hiệu hóa')}</Text>
                         </View>
                       </>
                     ) : onlineUserIds.has(user.id) ? (
                       <>
                         <Text style={[styles.metaDot, { color: colors.sub }]}>·</Text>
                         <View style={[styles.badge, { backgroundColor: '#22C55E22' }]}>
-                          <Text style={[styles.badgeText, { color: '#22C55E' }]}>Đang hoạt động</Text>
+                          <Text style={[styles.badgeText, { color: '#22C55E' }]}>{tr('Đang hoạt động')}</Text>
                         </View>
                       </>
                     ) : null}
                   </View>
                   <Text style={[styles.lastLogin, { color: colors.sub }]}>
-                    Đăng nhập cuối: {formatLastLogin(user.last_login_at)}
+                    {tr('Đăng nhập cuối: {v}', { v: formatLastLogin(user.last_login_at) })}
                   </Text>
 
                   {hasSwitches ? (
@@ -262,7 +264,7 @@ export default function UserManagementScreen() {
                       ) : null}
                       {disabledOn ? (
                         <View style={styles.switchRow}>
-                          <Text style={[styles.switchLabel, { color: colors.text }]}>Vô hiệu hóa</Text>
+                          <Text style={[styles.switchLabel, { color: colors.text }]}>{tr('Vô hiệu hóa')}</Text>
                           <Switch
                             value={user.is_disabled}
                             onValueChange={(v) => onDisabledSwitchChange(user, v)}

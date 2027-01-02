@@ -51,6 +51,7 @@ import {
   locationTypeOfEntry,
   qtyUnitForLocationType,
 } from '../utils/qtyUnitUtils'
+import { tr, useLang } from '../utils/i18n'
 
 type ProductDetailRouteParams = {
   productId: string
@@ -60,6 +61,7 @@ type ProductDetailRouteParams = {
 }
 
 export default function ProductDetailScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const route = useRoute()
   const { productId, scannedLotBarcode, scannedLotId, scannedLotBarcodeAt } = route.params as ProductDetailRouteParams
@@ -324,7 +326,7 @@ export default function ProductDetailScreen() {
     }
     const result = await updateProductBarcode(barcodeId, newBarcode)
     if (result.error) {
-      Alert.alert('Lỗi', result.error)
+      Alert.alert(tr('Lỗi'), result.error)
       return
     }
     await loadProductBarcodes()
@@ -336,12 +338,12 @@ export default function ProductDetailScreen() {
     onConfirm: () => void | Promise<void>,
   ) {
     Alert.alert(
-      'Mã vạch trùng',
-      `Mã "${barcode.trim()}" đang thuộc sản phẩm "${conflicting.name}". Vẫn thêm vào sản phẩm này?`,
+      tr('Mã vạch trùng'),
+      tr('Mã "{v}" đang thuộc sản phẩm "{name}". Vẫn thêm vào sản phẩm này?', { v: barcode.trim(), name: conflicting.name }),
       [
-        { text: 'Hủy', style: 'cancel' },
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Vẫn thêm',
+          text: tr('Vẫn thêm'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -349,7 +351,7 @@ export default function ProductDetailScreen() {
                 barcode,
                 productId,
                 conflicting.id,
-                product?.name ?? 'Không rõ',
+                product?.name ?? tr('Không rõ'),
                 conflicting.name,
               )
               await onConfirm()
@@ -364,7 +366,7 @@ export default function ProductDetailScreen() {
     const trimmed = barcode.trim()
     if (!trimmed) return
     if (isDuplicateInList(trimmed)) {
-      Alert.alert('Trùng mã', 'Mã này đã có trong danh sách.')
+      Alert.alert(tr('Trùng mã'), tr('Mã này đã có trong danh sách.'))
       return
     }
     const conflicting = await checkBarcodeConflict(trimmed, productId)
@@ -381,7 +383,7 @@ export default function ProductDetailScreen() {
     const current = productBarcodes.find((row) => row.id === barcodeId)
     if (current && current.barcode.toLowerCase() === trimmed.toLowerCase()) return
     if (isDuplicateInList(trimmed, barcodeId)) {
-      Alert.alert('Trùng mã', 'Mã này đã có trong danh sách.')
+      Alert.alert(tr('Trùng mã'), tr('Mã này đã có trong danh sách.'))
       return
     }
     const conflicting = await checkBarcodeConflict(trimmed, productId)
@@ -394,9 +396,9 @@ export default function ProductDetailScreen() {
 
   function openAddBarcodeChooser() {
     if (isReadOnly) return
-    Alert.alert('Thêm mã vạch', undefined, [
+    Alert.alert(tr('Thêm mã vạch'), undefined, [
       {
-        text: '📷 Quét',
+        text: tr('📷 Quét'),
         onPress: () => {
           navigation.navigate('BarcodeScanner', {
             mode: 'search',
@@ -407,14 +409,14 @@ export default function ProductDetailScreen() {
         },
       },
       {
-        text: '⌨️ Nhập tay',
+        text: tr('⌨️ Nhập tay'),
         onPress: () => {
           setBarcodeInputTargetId(null)
           setBarcodeInputValue('')
           setBarcodeInputModalOpen(true)
         },
       },
-      { text: 'Hủy', style: 'cancel' },
+      { text: tr('Hủy'), style: 'cancel' },
     ])
   }
 
@@ -446,12 +448,12 @@ export default function ProductDetailScreen() {
 
   function confirmDeleteBarcode(row: ProductBarcode) {
     Alert.alert(
-      'Xóa mã vạch',
-      `Xóa mã vạch "${row.barcode}" khỏi sản phẩm này?`,
+      tr('Xóa mã vạch'),
+      tr('Xóa mã vạch "{barcode}" khỏi sản phẩm này?', { barcode: row.barcode }),
       [
-        { text: 'Hủy', style: 'cancel' },
+        { text: tr('Hủy'), style: 'cancel' },
         {
-          text: 'Xóa',
+          text: tr('Xóa'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -496,10 +498,10 @@ export default function ProductDetailScreen() {
     if (isReadOnly) return
     // KI-058: chỉ cho xóa khi hết hàng
     if (lot.quantity_boxes > 0) return
-    Alert.alert('Xóa lô hàng', 'Xóa lô hàng này?', [
-      { text: 'Huỷ', style: 'cancel' },
+    Alert.alert(tr('Xóa lô hàng'), tr('Xóa lô hàng này?'), [
+      { text: tr('Huỷ'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: async () => {
           await deleteInventoryEntry(lot.id)
@@ -522,7 +524,7 @@ export default function ProductDetailScreen() {
       .single()
 
     if (error || !updated) {
-      Alert.alert('Lỗi', 'Không thể lưu, vui lòng thử lại.')
+      Alert.alert(tr('Lỗi'), tr('Không thể lưu, vui lòng thử lại.'))
       return false
     }
 
@@ -547,7 +549,7 @@ export default function ProductDetailScreen() {
       .single()
 
     if (error || !updated) {
-      Alert.alert('Lỗi', 'Không thể lưu.')
+      Alert.alert(tr('Lỗi'), tr('Không thể lưu.'))
       return
     }
     setProduct(updated)
@@ -564,11 +566,11 @@ export default function ProductDetailScreen() {
     const boxes = parseInt(editLowWarningBoxes, 10)
 
     if (Number.isNaN(days) || days < 1) {
-      Alert.alert('Lỗi', 'Ngưỡng cảnh báo hạn phải là số nguyên dương.')
+      Alert.alert(tr('Lỗi'), tr('Ngưỡng cảnh báo hạn phải là số nguyên dương.'))
       return false
     }
     if (Number.isNaN(boxes) || boxes < 1) {
-      Alert.alert('Lỗi', 'Ngưỡng cảnh báo tồn phải là số nguyên dương.')
+      Alert.alert(tr('Lỗi'), tr('Ngưỡng cảnh báo tồn phải là số nguyên dương.'))
       return false
     }
 
@@ -579,12 +581,12 @@ export default function ProductDetailScreen() {
     )
     if (hasConflict) {
       Alert.alert(
-        'Có xung đột',
-        `Sản phẩm vừa được ${changedByName ?? 'người khác'} cập nhật.\nBạn có muốn ghi đè không?`,
+        tr('Có xung đột'),
+        tr('Sản phẩm vừa được {v} cập nhật.\nBạn có muốn ghi đè không?', { v: changedByName ?? tr('người khác') }),
         [
-          { text: 'Xem lại', style: 'cancel', onPress: handleConflictReview },
+          { text: tr('Xem lại'), style: 'cancel', onPress: handleConflictReview },
           {
-            text: 'Ghi đè',
+            text: tr('Ghi đè'),
             style: 'destructive',
             onPress: () => {
               void (async () => {
@@ -623,7 +625,7 @@ export default function ProductDetailScreen() {
       })
       setCategorySaving(false)
       if (res.error) {
-        Alert.alert('Lỗi', res.error)
+        Alert.alert(tr('Lỗi'), res.error)
         return
       }
       if (res.product) {
@@ -640,11 +642,11 @@ export default function ProductDetailScreen() {
 
     if (hasConflict) {
       Alert.alert(
-        'Có xung đột',
-        `Sản phẩm này vừa được ${changedByName ?? 'người khác'} cập nhật.\nBạn có muốn ghi đè không?`,
+        tr('Có xung đột'),
+        tr('Sản phẩm này vừa được {v} cập nhật.\nBạn có muốn ghi đè không?', { v: changedByName ?? tr('người khác') }),
         [
-          { text: 'Xem lại', style: 'cancel', onPress: handleConflictReview },
-          { text: 'Ghi đè', style: 'destructive', onPress: () => void doApplyCategoryL1() },
+          { text: tr('Xem lại'), style: 'cancel', onPress: handleConflictReview },
+          { text: tr('Ghi đè'), style: 'destructive', onPress: () => void doApplyCategoryL1() },
         ],
       )
       return
@@ -670,7 +672,7 @@ export default function ProductDetailScreen() {
       })
       setCategorySaving(false)
       if (res.error) {
-        Alert.alert('Lỗi', res.error)
+        Alert.alert(tr('Lỗi'), res.error)
         return
       }
       if (res.product) {
@@ -687,11 +689,11 @@ export default function ProductDetailScreen() {
 
     if (hasConflict) {
       Alert.alert(
-        'Có xung đột',
-        `Sản phẩm này vừa được ${changedByName ?? 'người khác'} cập nhật.\nBạn có muốn ghi đè không?`,
+        tr('Có xung đột'),
+        tr('Sản phẩm này vừa được {v} cập nhật.\nBạn có muốn ghi đè không?', { v: changedByName ?? tr('người khác') }),
         [
-          { text: 'Xem lại', style: 'cancel', onPress: handleConflictReview },
-          { text: 'Ghi đè', style: 'destructive', onPress: () => void doApplyCategoryL2() },
+          { text: tr('Xem lại'), style: 'cancel', onPress: handleConflictReview },
+          { text: tr('Ghi đè'), style: 'destructive', onPress: () => void doApplyCategoryL2() },
         ],
       )
       return
@@ -704,7 +706,7 @@ export default function ProductDetailScreen() {
     if (!product?.name) return
     const locationId = lot.zone?.location_id ?? zones.find((z) => z.id === lot.zone_id)?.location_id
     if (!locationId || !lot.zone_id) {
-      Alert.alert('Thiếu thông tin', 'Không xác định được kho của lô này.')
+      Alert.alert(tr('Thiếu thông tin'), tr('Không xác định được kho của lô này.'))
       return
     }
     setLocateIntent({
@@ -720,7 +722,7 @@ export default function ProductDetailScreen() {
     // Prefill productId để AddInventoryScreen tự chọn sẵn sản phẩm
     const fallbackLot = lots[0]
     if (!fallbackLot?.zone_id || !fallbackLot?.zone?.name) {
-      Alert.alert('Thiếu thông tin zone', 'Sản phẩm này chưa có lô để prefill zone/tầng.')
+      Alert.alert(tr('Thiếu thông tin zone'), tr('Sản phẩm này chưa có lô để prefill zone/tầng.'))
       return
     }
 
@@ -751,11 +753,11 @@ export default function ProductDetailScreen() {
         setIsUploadingImage(false)
       } catch {
         setIsUploadingImage(false)
-        Alert.alert('Lỗi', 'Có lỗi khi tải ảnh lên')
+        Alert.alert(tr('Lỗi'), tr('Có lỗi khi tải ảnh lên'))
       }
     }
 
-    const options = ['Chụp ảnh', 'Chọn từ thư viện', 'Hủy']
+    const options = [tr('Chụp ảnh'), tr('Chọn từ thư viện'), tr('Hủy')]
     const cancelButtonIndex = 2
 
     if (Platform.OS === 'ios') {
@@ -767,10 +769,10 @@ export default function ProductDetailScreen() {
         },
       )
     } else {
-      Alert.alert('Chọn ảnh', undefined, [
-        { text: 'Chụp ảnh', onPress: () => void pickAndUpload('camera') },
-        { text: 'Chọn từ thư viện', onPress: () => void pickAndUpload('library') },
-        { text: 'Hủy', style: 'cancel' },
+      Alert.alert(tr('Chọn ảnh'), undefined, [
+        { text: tr('Chụp ảnh'), onPress: () => void pickAndUpload('camera') },
+        { text: tr('Chọn từ thư viện'), onPress: () => void pickAndUpload('library') },
+        { text: tr('Hủy'), style: 'cancel' },
       ])
     }
   }
@@ -779,10 +781,10 @@ export default function ProductDetailScreen() {
     if (isReadOnly) return
     if (!product) return
 
-    Alert.alert('Xóa ảnh?', 'Ảnh sản phẩm sẽ bị xóa vĩnh viễn.', [
-      { text: 'Hủy', style: 'cancel' },
+    Alert.alert(tr('Xóa ảnh?'), tr('Ảnh sản phẩm sẽ bị xóa vĩnh viễn.'), [
+      { text: tr('Hủy'), style: 'cancel' },
       {
-        text: 'Xóa',
+        text: tr('Xóa'),
         style: 'destructive',
         onPress: () => {
           void (async () => {
@@ -790,7 +792,7 @@ export default function ProductDetailScreen() {
               await removeProductImage(product.id)
               setProduct((prev) => (prev ? { ...prev, image_url: undefined } : prev))
             } catch {
-              Alert.alert('Lỗi', 'Có lỗi khi xóa ảnh')
+              Alert.alert(tr('Lỗi'), tr('Có lỗi khi xóa ảnh'))
             }
           })()
         },
@@ -805,14 +807,14 @@ export default function ProductDetailScreen() {
     const isHiding = nextArchived
 
     Alert.alert(
-      isHiding ? 'Ẩn sản phẩm?' : 'Khôi phục sản phẩm?',
+      isHiding ? tr('Ẩn sản phẩm?') : tr('Khôi phục sản phẩm?'),
       isHiding
-        ? 'Sản phẩm sẽ không hiện trong danh sách. Bạn có thể khôi phục bất cứ lúc nào.'
-        : 'Sản phẩm sẽ hiện lại trong danh sách sản phẩm.',
+        ? tr('Sản phẩm sẽ không hiện trong danh sách. Bạn có thể khôi phục bất cứ lúc nào.')
+        : tr('Sản phẩm sẽ hiện lại trong danh sách sản phẩm.'),
       [
-        { text: 'Huỷ', style: 'cancel' },
+        { text: tr('Huỷ'), style: 'cancel' },
         {
-          text: isHiding ? 'Ẩn' : 'Khôi phục',
+          text: isHiding ? tr('Ẩn') : tr('Khôi phục'),
           style: isHiding ? 'destructive' : 'default',
           onPress: () => {
             void (async () => {
@@ -824,7 +826,7 @@ export default function ProductDetailScreen() {
                 .single()
 
               if (error || !updated) {
-                Alert.alert('Có lỗi xảy ra', 'Không thể cập nhật trạng thái sản phẩm. Vui lòng thử lại.')
+                Alert.alert(tr('Có lỗi xảy ra'), tr('Không thể cập nhật trạng thái sản phẩm. Vui lòng thử lại.'))
                 return
               }
 
@@ -849,12 +851,12 @@ export default function ProductDetailScreen() {
     if (isReadOnly) return
     if (!product) return
     Alert.alert(
-      'Xóa sản phẩm',
-      `Bạn có chắc muốn xóa sản phẩm ${product.name}? Hành động này không thể hoàn tác.`,
+      tr('Xóa sản phẩm'),
+      tr('Bạn có chắc muốn xóa sản phẩm {name}? Hành động này không thể hoàn tác.', { name: product.name }),
       [
-        { text: 'Huỷ', style: 'cancel' },
+        { text: tr('Huỷ'), style: 'cancel' },
         {
-          text: 'Xóa',
+          text: tr('Xóa'),
           style: 'destructive',
           onPress: () => {
             void (async () => {
@@ -864,7 +866,7 @@ export default function ProductDetailScreen() {
               } catch (err) {
                 if (__DEV__) console.error('[ProductDetail] deleteProduct failed:', err)
                 const msg = err instanceof Error ? err.message : getErrorMessage(err, 'delete')
-                Alert.alert('Không thể xóa', msg)
+                Alert.alert(tr('Không thể xóa'), msg)
               }
             })()
           },
@@ -876,9 +878,9 @@ export default function ProductDetailScreen() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <View style={styles.header}>
-        <Text style={[styles.title, { color: colors.text }]}>Chi tiết sản phẩm</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{tr('Chi tiết sản phẩm')}</Text>
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: colors.card }]} onPress={() => navigation.goBack()}>
-          <Text style={{ color: colors.sub }}>Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -916,10 +918,10 @@ export default function ProductDetailScreen() {
           {canWrite && product?.image_url && !isUploadingImage && (
             <View style={styles.imageActionsRow}>
               <TouchableOpacity onPress={showImageOptions}>
-                <Text style={{ color: colors.accent, fontSize: 13 }}>✏️ Đổi ảnh</Text>
+                <Text style={{ color: colors.accent, fontSize: 13 }}>{tr('✏️ Đổi ảnh')}</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={handleDeleteImage}>
-                <Text style={{ color: colors.statusExpired, fontSize: 13 }}>🗑️ Xóa ảnh</Text>
+                <Text style={{ color: colors.statusExpired, fontSize: 13 }}>{tr('🗑️ Xóa ảnh')}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -942,7 +944,7 @@ export default function ProductDetailScreen() {
               />
             ) : (
               <Text style={[styles.productName, styles.productNameFlex, { color: colors.text }]}>
-                {product?.name ?? 'Không xác định'}
+                {product?.name ?? tr('Không xác định')}
               </Text>
             )}
             {canWrite ? (
@@ -955,14 +957,14 @@ export default function ProductDetailScreen() {
               </TouchableOpacity>
             ) : null}
           </View>
-          {!!product?.notes && <Text style={[styles.infoText, { color: colors.sub }]}>Ghi chú: {product.notes}</Text>}
+          {!!product?.notes && <Text style={[styles.infoText, { color: colors.sub }]}>{tr('Ghi chú: {notes}', { notes: product.notes })}</Text>}
           <TouchableOpacity
             style={[styles.detailsToggleRow, { borderColor: colors.border, backgroundColor: colors.bg }]}
             onPress={() => setDetailsExpanded((v) => !v)}
             activeOpacity={0.7}
           >
             <Text style={[styles.detailsToggleLabel, { color: colors.text }]}>
-              {detailsExpanded ? 'Thu gọn' : 'Chi tiết'}
+              {detailsExpanded ? tr('Thu gọn') : tr('Chi tiết')}
             </Text>
             <Text style={[styles.detailsToggleArrow, { color: colors.sub }]}>{detailsExpanded ? '▴' : '▾'}</Text>
           </TouchableOpacity>
@@ -970,7 +972,7 @@ export default function ProductDetailScreen() {
             <>
               <View style={styles.thresholdsHeaderRow}>
                 <Text style={[styles.infoText, { color: colors.sub, marginTop: 0, flex: 1 }]}>
-                  Ngưỡng cảnh báo · sắp hết
+                  {tr('Ngưỡng cảnh báo · sắp hết')}
                 </Text>
                 {canWrite ? (
                   <TouchableOpacity
@@ -990,11 +992,11 @@ export default function ProductDetailScreen() {
               </View>
               {canWrite ? (
                 <Text style={[styles.infoText, { color: colors.sub }]}>
-                  Ngưỡng cảnh báo: {product?.warning_days ?? 30} ngày
+                  {tr('Ngưỡng cảnh báo: {v} ngày', { v: product?.warning_days ?? 30 })}
                 </Text>
               ) : (
                 <Text style={[styles.infoText, { color: colors.sub }]}>
-                  Ngưỡng cảnh báo: {product?.warning_days ?? 30} ngày
+                  {tr('Ngưỡng cảnh báo: {v} ngày', { v: product?.warning_days ?? 30 })}
                 </Text>
               )}
               {canWrite ? (
@@ -1017,15 +1019,15 @@ export default function ProductDetailScreen() {
                   maxLength={4}
                 />
               ) : (
-                <Text style={[styles.infoText, { color: colors.text }]}>{product?.warning_days ?? 30} ngày</Text>
+                <Text style={[styles.infoText, { color: colors.text }]}>{tr('{v} ngày', { v: product?.warning_days ?? 30 })}</Text>
               )}
               {canWrite ? (
                 <Text style={[styles.infoText, { color: colors.sub, marginTop: 10 }]}>
-                  Ngưỡng cảnh báo sắp hết (đơn vị): {product?.low_warning_boxes ?? 3}
+                  {tr('Ngưỡng cảnh báo sắp hết (đơn vị): {v}', { v: product?.low_warning_boxes ?? 3 })}
                 </Text>
               ) : (
                 <Text style={[styles.infoText, { color: colors.sub, marginTop: 10 }]}>
-                  Ngưỡng cảnh báo sắp hết (đơn vị): {product?.low_warning_boxes ?? 3}
+                  {tr('Ngưỡng cảnh báo sắp hết (đơn vị): {v}', { v: product?.low_warning_boxes ?? 3 })}
                 </Text>
               )}
               {canWrite ? (
@@ -1048,13 +1050,13 @@ export default function ProductDetailScreen() {
                   maxLength={6}
                 />
               ) : (
-                <Text style={[styles.infoText, { color: colors.text }]}>{product?.low_warning_boxes ?? 3} đơn vị</Text>
+                <Text style={[styles.infoText, { color: colors.text }]}>{tr('{v} đơn vị', { v: product?.low_warning_boxes ?? 3 })}</Text>
               )}
 
               {/* F32 — bỏ qua cảnh báo per SP */}
               <View style={[styles.ignoreWarningRow, { borderColor: colors.border }]}>
                 <Text style={[styles.ignoreWarningLabel, { color: colors.text }]}>
-                  Bỏ qua cảnh báo hết hạn
+                  {tr('Bỏ qua cảnh báo hết hạn')}
                 </Text>
                 <Switch
                   value={product?.ignore_expiry_warning === true}
@@ -1066,7 +1068,7 @@ export default function ProductDetailScreen() {
               </View>
               <View style={[styles.ignoreWarningRow, { borderColor: colors.border }]}>
                 <Text style={[styles.ignoreWarningLabel, { color: colors.text }]}>
-                  Bỏ qua cảnh báo hết hàng
+                  {tr('Bỏ qua cảnh báo hết hàng')}
                 </Text>
                 <Switch
                   value={product?.ignore_stock_warning === true}
@@ -1077,7 +1079,7 @@ export default function ProductDetailScreen() {
                 />
               </View>
 
-              <Text style={[styles.infoText, { color: colors.sub, marginTop: 12 }]}>Nhóm (Cấp 1)</Text>
+              <Text style={[styles.infoText, { color: colors.sub, marginTop: 12 }]}>{tr('Nhóm (Cấp 1)')}</Text>
               {canWrite ? (
                 <>
                   <Pressable
@@ -1091,8 +1093,8 @@ export default function ProductDetailScreen() {
                       {categorySaving
                         ? '...'
                         : !product?.category_level1_id
-                          ? 'Không phân loại'
-                          : productCategoriesL1.find((c) => c.id === product.category_level1_id)?.name ?? 'Không phân loại'}
+                          ? tr('Không phân loại')
+                          : productCategoriesL1.find((c) => c.id === product.category_level1_id)?.name ?? tr('Không phân loại')}
                     </Text>
                   </Pressable>
                   {showCategoryL1Picker && (
@@ -1101,7 +1103,7 @@ export default function ProductDetailScreen() {
                         style={[styles.optionRow, { borderBottomColor: colors.border }]}
                         onPress={() => void applyCategoryL1(null)}
                       >
-                        <Text style={{ color: colors.text }}>Không phân loại</Text>
+                        <Text style={{ color: colors.text }}>{tr('Không phân loại')}</Text>
                       </TouchableOpacity>
                       {productCategoriesL1.map((cat) => (
                         <TouchableOpacity
@@ -1118,14 +1120,14 @@ export default function ProductDetailScreen() {
               ) : (
                 <Text style={[styles.infoText, { color: colors.text, marginTop: 4 }]}>
                   {!product?.category_level1_id
-                    ? 'Không phân loại'
-                    : productCategoriesL1.find((c) => c.id === product.category_level1_id)?.name ?? 'Không phân loại'}
+                    ? tr('Không phân loại')
+                    : productCategoriesL1.find((c) => c.id === product.category_level1_id)?.name ?? tr('Không phân loại')}
                 </Text>
               )}
 
               {!!product?.category_level1_id && (
                 <>
-                  <Text style={[styles.infoText, { color: colors.sub, marginTop: 10 }]}>Loại (Cấp 2)</Text>
+                  <Text style={[styles.infoText, { color: colors.sub, marginTop: 10 }]}>{tr('Loại (Cấp 2)')}</Text>
                   {canWrite ? (
                     <>
                       <Pressable
@@ -1139,8 +1141,8 @@ export default function ProductDetailScreen() {
                           {categorySaving
                             ? '...'
                             : !product?.category_level2_id
-                              ? 'Không phân loại'
-                              : productCategoriesL2.find((c) => c.id === product.category_level2_id)?.name ?? 'Không phân loại'}
+                              ? tr('Không phân loại')
+                              : productCategoriesL2.find((c) => c.id === product.category_level2_id)?.name ?? tr('Không phân loại')}
                         </Text>
                       </Pressable>
                       {showCategoryL2Picker && (
@@ -1149,7 +1151,7 @@ export default function ProductDetailScreen() {
                             style={[styles.optionRow, { borderBottomColor: colors.border }]}
                             onPress={() => void applyCategoryL2(null)}
                           >
-                            <Text style={{ color: colors.text }}>Không phân loại</Text>
+                            <Text style={{ color: colors.text }}>{tr('Không phân loại')}</Text>
                           </TouchableOpacity>
                           {categoryL2Options.map((cat) => (
                             <TouchableOpacity
@@ -1166,8 +1168,8 @@ export default function ProductDetailScreen() {
                   ) : (
                     <Text style={[styles.infoText, { color: colors.text, marginTop: 4 }]}>
                       {!product?.category_level2_id
-                        ? 'Không phân loại'
-                        : productCategoriesL2.find((c) => c.id === product.category_level2_id)?.name ?? 'Không phân loại'}
+                        ? tr('Không phân loại')
+                        : productCategoriesL2.find((c) => c.id === product.category_level2_id)?.name ?? tr('Không phân loại')}
                     </Text>
                   )}
                 </>
@@ -1183,7 +1185,7 @@ export default function ProductDetailScreen() {
             activeOpacity={0.7}
           >
             <Text style={[styles.barcodeSectionTitle, { color: colors.text }]}>
-              Mã vạch đã dùng ({productBarcodes.length})
+              {tr('Mã vạch đã dùng ({count})', { count: productBarcodes.length })}
             </Text>
             <Text style={[styles.barcodeChevron, { color: colors.sub }]}>
               {barcodeSectionExpanded ? '⌃' : '⌄'}
@@ -1194,7 +1196,7 @@ export default function ProductDetailScreen() {
               {barcodesLoading && productBarcodes.length === 0 ? (
                 <ActivityIndicator color={colors.accent} style={{ marginVertical: 8 }} />
               ) : productBarcodes.length === 0 ? (
-                <Text style={[styles.barcodeEmpty, { color: colors.sub }]}>Chưa có mã vạch nào được ghi nhận</Text>
+                <Text style={[styles.barcodeEmpty, { color: colors.sub }]}>{tr('Chưa có mã vạch nào được ghi nhận')}</Text>
               ) : (
                 productBarcodes.map((row) => (
                   <View key={row.id} style={[styles.barcodeRow, { borderTopColor: colors.border }]}>
@@ -1231,7 +1233,7 @@ export default function ProductDetailScreen() {
                   style={[styles.barcodeAddBtn, { backgroundColor: colors.bg, borderColor: colors.border }]}
                   onPress={openAddBarcodeChooser}
                 >
-                  <Text style={{ color: colors.accent, fontWeight: '600' }}>+ Thêm mã vạch</Text>
+                  <Text style={{ color: colors.accent, fontWeight: '600' }}>{tr('+ Thêm mã vạch')}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -1240,10 +1242,10 @@ export default function ProductDetailScreen() {
 
         <View style={[styles.lotsToolbar, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.totalBoxesToolbar, { color: colors.text }]}>
-            Tổng {formatSplitQtyLabel(lotQtySplit.warehouse, lotQtySplit.market)}
+            {tr('Tổng {v}', { v: formatSplitQtyLabel(lotQtySplit.warehouse, lotQtySplit.market) })}
           </Text>
           <View style={styles.issuesToggleInner}>
-            <Text style={{ color: colors.sub, fontSize: 13 }}>Có vấn đề</Text>
+            <Text style={{ color: colors.sub, fontSize: 13 }}>{tr('Có vấn đề')}</Text>
             <Switch
               value={showIssuesOnly}
               onValueChange={setShowIssuesOnly}
@@ -1255,16 +1257,16 @@ export default function ProductDetailScreen() {
 
         {canWrite ? (
           <TouchableOpacity style={[styles.addLotBtn, { backgroundColor: colors.accent }]} onPress={handleAddNewLot}>
-            <Text style={[styles.addLotBtnText, { color: colors.card }]}>Thêm lô hàng mới</Text>
+            <Text style={[styles.addLotBtnText, { color: colors.card }]}>{tr('Thêm lô hàng mới')}</Text>
           </TouchableOpacity>
         ) : null}
 
         {isLoading ? (
-          <Text style={{ color: colors.sub }}>Đang tải...</Text>
+          <Text style={{ color: colors.sub }}>{tr('Đang tải...')}</Text>
         ) : lots.length === 0 ? (
-          <Text style={{ color: colors.sub }}>Chưa có lô hàng cho sản phẩm này.</Text>
+          <Text style={{ color: colors.sub }}>{tr('Chưa có lô hàng cho sản phẩm này.')}</Text>
         ) : displayedLots.length === 0 ? (
-          <Text style={{ color: colors.sub }}>Không có lô đỏ/vàng (đang bật lọc Có vấn đề).</Text>
+          <Text style={{ color: colors.sub }}>{tr('Không có lô đỏ/vàng (đang bật lọc Có vấn đề).')}</Text>
         ) : (
           displayedLots.map((lot) => {
             const lotExpiryStatus = trackedExpiryStatus(lot, newerProduct(product, lot.product), today)
@@ -1284,16 +1286,16 @@ export default function ProductDetailScreen() {
             const locationName = zoneResolved?.location_id
               ? locationById.get(zoneResolved.location_id)?.name
               : undefined
-            const lotPlaceTitle = `${locationName ?? '—'} · ${zoneResolved?.name ?? '—'} · Tầng ${lot.tier}`
+            const lotPlaceTitle = tr('{v} · {v2} · Tầng {tier}', { v: locationName ?? '—', v2: zoneResolved?.name ?? '—', tier: lot.tier })
             const lotUnit = qtyUnitForLocationType(locType)
             return (
               <View key={lot.id} style={[styles.lotWrap, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 {lot.quantity_boxes === 0 && (
                   <View style={[styles.depletedRow, { borderBottomColor: colors.border }]}>
-                    <Text style={[styles.depletedLabel, { color: colors.sub }]}>Lô này đã hết hàng</Text>
+                    <Text style={[styles.depletedLabel, { color: colors.sub }]}>{tr('Lô này đã hết hàng')}</Text>
                     {canWrite ? (
                       <TouchableOpacity onPress={() => handleDeleteLot(lot)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Text style={[styles.deleteLotLink, { color: colors.statusCritical }]}>Xóa lô</Text>
+                        <Text style={[styles.deleteLotLink, { color: colors.statusCritical }]}>{tr('Xóa lô')}</Text>
                       </TouchableOpacity>
                     ) : null}
                   </View>
@@ -1301,7 +1303,7 @@ export default function ProductDetailScreen() {
                 {(lotExpiryStatus === 'expired' || lotExpiryStatus === 'today') && (
                   <View style={[styles.depletedRow, { borderBottomColor: colors.border }]}>
                     <Text style={[styles.depletedLabel, { color: colors.sub }]}>
-                      {lotExpiryStatus === 'today' ? 'Lô này hết hạn hôm nay' : 'Lô này đã quá hạn'}
+                      {lotExpiryStatus === 'today' ? tr('Lô này hết hạn hôm nay') : tr('Lô này đã quá hạn')}
                     </Text>
                   </View>
                 )}
@@ -1317,18 +1319,18 @@ export default function ProductDetailScreen() {
                       <View style={{ flexDirection: 'row', gap: 6, marginTop: 2 }}>
                         {lot.is_special && (
                           <Text style={{ color: '#22C55E', fontSize: 12, fontWeight: '600' }}>
-                            ⭐ Hàng đặc biệt
+                            {tr('⭐ Hàng đặc biệt')}
                           </Text>
                         )}
                         {lot.is_price_reduced && (
                           <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '600' }}>
-                            💥 Giảm giá
+                            {tr('💥 Giảm giá')}
                           </Text>
                         )}
                       </View>
                     )}
                     <Text style={[styles.lotSub, { color: colors.sub }]}>
-                      {lot.quantity_boxes} {lotUnit} · Hạn: {formatExpiryDate(lot.expiry_date)}
+                      {tr('{quantity_boxes} {lotUnit} · Hạn: {v}', { quantity_boxes: lot.quantity_boxes, lotUnit, v: formatExpiryDate(lot.expiry_date) })}
                     </Text>
                     {!!lot.barcode && <Text style={[styles.lotSub, { color: colors.sub }]}>Barcode: {lot.barcode}</Text>}
                     {!!lot.notes && <Text style={[styles.lotSub, { color: colors.sub }]}>{lot.notes}</Text>}
@@ -1370,7 +1372,7 @@ export default function ProductDetailScreen() {
                       setWriteOffTarget({
                         lotId: lot.id,
                         productName: product?.name ?? '',
-                        detail: `${lotPlaceTitle} · Hạn ${formatExpiryDate(lot.expiry_date)}`,
+                        detail: tr('{lotPlaceTitle} · Hạn {v}', { lotPlaceTitle, v: formatExpiryDate(lot.expiry_date) }),
                         unit: lotUnit,
                         zoneId: lot.zone_id,
                         quantity: lot.quantity_boxes,
@@ -1378,7 +1380,7 @@ export default function ProductDetailScreen() {
                       })
                     }}
                   >
-                    <Text style={[styles.writeOffText, { color: colors.statusCritical }]}>Huỷ hàng</Text>
+                    <Text style={[styles.writeOffText, { color: colors.statusCritical }]}>{tr('Huỷ hàng')}</Text>
                   </TouchableOpacity>
                 ) : null}
 
@@ -1408,9 +1410,9 @@ export default function ProductDetailScreen() {
         {auditEntries.length > 0 && (
           <View style={[styles.auditSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.auditHeader}>
-              <Text style={[styles.auditTitle, { color: colors.text }]}>Lịch sử thay đổi</Text>
+              <Text style={[styles.auditTitle, { color: colors.text }]}>{tr('Lịch sử thay đổi')}</Text>
               <TouchableOpacity onPress={() => navigation.navigate('AuditLog', { filterProductId: productId })}>
-                <Text style={[styles.auditViewAll, { color: colors.accent }]}>Xem tất cả →</Text>
+                <Text style={[styles.auditViewAll, { color: colors.accent }]}>{tr('Xem tất cả →')}</Text>
               </TouchableOpacity>
             </View>
             {auditEntries.map((entry) => {
@@ -1419,7 +1421,7 @@ export default function ProductDetailScreen() {
                 ? Object.keys(entry.new_data).filter((k) => !ignored.has(k) && JSON.stringify(entry.old_data![k]) !== JSON.stringify(entry.new_data![k]))
                 : []
               const icon = entry.action === 'INSERT' ? '➕' : entry.action === 'UPDATE' ? '✏️' : '🗑️'
-              const tableLabel = entry.table_name === 'inventory_entries' ? 'Lô hàng' : 'Sản phẩm'
+              const tableLabel = entry.table_name === 'inventory_entries' ? tr('Lô hàng') : tr('Sản phẩm||1')
               const time = new Date(entry.changed_at)
               const pad = (n: number) => String(n).padStart(2, '0')
               const timeStr = `${pad(time.getDate())}/${pad(time.getMonth() + 1)} ${pad(time.getHours())}:${pad(time.getMinutes())}`
@@ -1428,7 +1430,7 @@ export default function ProductDetailScreen() {
                   <Text style={styles.auditIcon}>{icon}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.auditEntryText, { color: colors.text }]}>
-                      {entry.changed_by_name ?? 'Không rõ'} · {tableLabel} · {timeStr}
+                      {entry.changed_by_name ?? tr('Không rõ')} · {tableLabel} · {timeStr}
                     </Text>
                     {fields.length > 0 && (
                       <Text style={[styles.auditFieldsText, { color: colors.sub }]}>{fields.join(', ')}</Text>
@@ -1458,7 +1460,7 @@ export default function ProductDetailScreen() {
                   { color: product?.is_archived ? colors.statusOk : colors.statusWarning },
                 ]}
               >
-                {product?.is_archived ? 'Khôi phục sản phẩm' : 'Ẩn sản phẩm'}
+                {product?.is_archived ? tr('Khôi phục sản phẩm') : tr('Ẩn sản phẩm')}
               </Text>
             </TouchableOpacity>
 
@@ -1466,7 +1468,7 @@ export default function ProductDetailScreen() {
               style={[styles.deleteProductBtn, { borderColor: colors.statusExpired, backgroundColor: colors.card }]}
               onPress={handleDeleteProduct}
             >
-              <Text style={[styles.deleteProductBtnText, { color: colors.statusExpired }]}>Xóa sản phẩm</Text>
+              <Text style={[styles.deleteProductBtnText, { color: colors.statusExpired }]}>{tr('Xóa sản phẩm')}</Text>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -1507,7 +1509,7 @@ export default function ProductDetailScreen() {
             onPress={(e) => e.stopPropagation()}
           >
             <Text style={[styles.barcodeModalTitle, { color: colors.text }]}>
-              {barcodeInputTargetId ? 'Sửa mã vạch' : 'Nhập mã vạch'}
+              {barcodeInputTargetId ? tr('Sửa mã vạch') : tr('Nhập mã vạch')}
             </Text>
             <TextInput
               style={[
@@ -1516,7 +1518,7 @@ export default function ProductDetailScreen() {
               ]}
               value={barcodeInputValue}
               onChangeText={setBarcodeInputValue}
-              placeholder="Mã vạch"
+              placeholder={tr('Mã vạch')}
               placeholderTextColor={colors.sub}
               autoCapitalize="none"
               autoCorrect={false}
@@ -1528,13 +1530,13 @@ export default function ProductDetailScreen() {
                 style={[styles.cancelBtn, { backgroundColor: colors.bg }]}
                 onPress={() => setBarcodeInputModalOpen(false)}
               >
-                <Text style={{ color: colors.sub }}>Huỷ</Text>
+                <Text style={{ color: colors.sub }}>{tr('Huỷ')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.saveBtn, { backgroundColor: colors.accent }]}
                 onPress={submitBarcodeInputModal}
               >
-                <Text style={{ color: colors.card, fontWeight: '700' }}>Lưu</Text>
+                <Text style={{ color: colors.card, fontWeight: '700' }}>{tr('Lưu')}</Text>
               </TouchableOpacity>
             </View>
           </Pressable>

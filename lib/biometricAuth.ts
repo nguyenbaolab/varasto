@@ -1,5 +1,6 @@
 import * as LocalAuthentication from 'expo-local-authentication'
 import * as SecureStore from 'expo-secure-store'
+import { tr } from '../utils/i18n'
 
 const KEYS = {
   enabled: 'varasto_bio_enabled',
@@ -74,9 +75,9 @@ export async function clearBiometricCredentials(): Promise<void> {
 export async function authenticateBiometric(): Promise<boolean> {
   try {
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: "Đăng nhập Varasto",
-      fallbackLabel: 'Nhập mật khẩu',
-      cancelLabel: 'Huỷ',
+      promptMessage: tr('Đăng nhập Varasto'),
+      fallbackLabel: tr('Nhập mật khẩu'),
+      cancelLabel: tr('Huỷ'),
       disableDeviceFallback: false,
     })
     return result.success === true

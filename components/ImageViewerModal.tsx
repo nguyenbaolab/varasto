@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Image } from 'expo-image'
 import { thumbnailTracker } from '../utils/thumbnails'
+import { tr, useLang } from '../utils/i18n'
 
 const MIN_SCALE = 1
 const MAX_SCALE = 4
@@ -29,6 +30,7 @@ function touchDistance(touches: ReadonlyArray<{ pageX: number; pageY: number }>)
 }
 
 export default function ImageViewerModal({ uri, onClose, onChangeImage }: Props) {
+  useLang()
   const insets = useSafeAreaInsets()
   const scale = useRef(new Animated.Value(1)).current
   const translateX = useRef(new Animated.Value(0)).current
@@ -125,14 +127,14 @@ export default function ImageViewerModal({ uri, onClose, onChangeImage }: Props)
       <View style={styles.container}>
         <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 8 }]}>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-            <Text style={styles.headerText}>Đóng</Text>
+            <Text style={styles.headerText}>{tr('Đóng')}</Text>
           </TouchableOpacity>
           {onChangeImage ? (
             <TouchableOpacity
               onPress={onChangeImage}
               hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             >
-              <Text style={styles.headerText}>Đổi ảnh</Text>
+              <Text style={styles.headerText}>{tr('Đổi ảnh')}</Text>
             </TouchableOpacity>
           ) : (
             <View />

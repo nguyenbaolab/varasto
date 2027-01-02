@@ -4,6 +4,7 @@ import { useThemeStore } from '../../stores/themeStore'
 import { formatSplitQtyLabel } from '../../utils/qtyUnitUtils'
 import { getDisplayColor } from '../../utils/statusUtils'
 import type { LowStockCard } from '../../utils/todayData'
+import { tr, useLang } from '../../utils/i18n'
 
 export type LowStockFilterState = { out: boolean; low: boolean }
 
@@ -22,12 +23,13 @@ type Props = {
 }
 
 const CHECKBOXES: { key: keyof LowStockFilterState; label: string }[] = [
-  { key: 'out', label: 'Hết hàng' },
-  { key: 'low', label: 'Sắp hết hàng' },
+  { key: 'out', get label() { return tr('Hết hàng') } },
+  { key: 'low', get label() { return tr('Sắp hết hàng') } },
 ]
 
 /** Products that need buying again. */
 export default function LowStockList(props: Props) {
+  useLang()
   const { colors } = useThemeStore()
 
   return (
@@ -70,7 +72,7 @@ export default function LowStockList(props: Props) {
               </Text>
             </TouchableOpacity>
             <Text style={[styles.qty, { color: colors.text }]}>
-              Còn {formatSplitQtyLabel(item.warehouseBoxes, item.marketBoxes)}
+              {tr('Còn {v}', { v: formatSplitQtyLabel(item.warehouseBoxes, item.marketBoxes) })}
             </Text>
             {props.canWrite ? (
               <View style={styles.actions}>
@@ -83,13 +85,13 @@ export default function LowStockList(props: Props) {
                   onPress={() => props.onAddToPurchaseList(item)}
                   disabled={adding}
                 >
-                  <Text style={[styles.actionText, { color: colors.text }]}>Thêm vào danh sách nhập</Text>
+                  <Text style={[styles.actionText, { color: colors.text }]}>{tr('Thêm vào danh sách nhập')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.action, { backgroundColor: colors.accent, borderColor: colors.accent }]}
                   onPress={() => props.onDiscontinue(item.productId)}
                 >
-                  <Text style={[styles.actionText, { color: colors.card }]}>Không nhập nữa</Text>
+                  <Text style={[styles.actionText, { color: colors.card }]}>{tr('Không nhập nữa')}</Text>
                 </TouchableOpacity>
               </View>
             ) : null}

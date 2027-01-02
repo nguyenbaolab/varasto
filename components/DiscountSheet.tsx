@@ -20,6 +20,7 @@ import {
   parsePercentInput,
   type DiscountValue,
 } from '../utils/discountEdit'
+import { tr, useLang } from '../utils/i18n'
 
 export type DiscountTarget = {
   lotId: string
@@ -41,11 +42,13 @@ type Props = {
 
 /** The one place a lot's discount is edited. Nothing is saved until «Xác nhận». */
 export default function DiscountSheet({ target, ...props }: Props) {
+  useLang()
   if (!target) return null
   return <Sheet key={target.lotId} target={target} {...props} />
 }
 
 function Sheet({ target, onClose, onSaved }: Props & { target: DiscountTarget }) {
+  useLang()
   const { colors } = useThemeStore()
   const saveDiscount = useWarehouseStore((s) => s.saveDiscount)
   /** What the user is looking at; the save is refused if the lot no longer matches it. */
@@ -69,13 +72,13 @@ function Sheet({ target, onClose, onSaved }: Props & { target: DiscountTarget })
       // Show the other person's %, so confirming again does not replace it by itself.
       setText(initialPercentText(current, current.is_price_reduced ? null : target.suggestion))
       setMessage(
-        `Người khác vừa đổi lô này thành «${describeDiscount(current)}». Chưa lưu gì. Kiểm tra lại rồi bấm Xác nhận.`,
+        tr('Người khác vừa đổi lô này thành «{v}». Chưa lưu gì. Kiểm tra lại rồi bấm Xác nhận.', { v: describeDiscount(current) }),
       )
     } else if (result.status === 'empty' || result.status === 'gone') {
-      Alert.alert('Chưa lưu', 'Lô này vừa hết hàng hoặc đã bị xoá.')
+      Alert.alert(tr('Chưa lưu'), tr('Lô này vừa hết hàng hoặc đã bị xoá.'))
       onClose()
     } else {
-      setMessage('Không lưu được. Kiểm tra mạng và quyền rồi thử lại.')
+      setMessage(tr('Không lưu được. Kiểm tra mạng và quyền rồi thử lại.'))
     }
   }
 
@@ -92,13 +95,13 @@ function Sheet({ target, onClose, onSaved }: Props & { target: DiscountTarget })
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <TouchableOpacity style={styles.overlay} activeOpacity={1} onPress={onClose}>
         <TouchableOpacity activeOpacity={1} style={[styles.sheet, { backgroundColor: colors.card }]} onPress={() => {}}>
-          <Text style={[styles.title, { color: colors.text }]}>Giảm giá</Text>
+          <Text style={[styles.title, { color: colors.text }]}>{tr('Giảm giá')}</Text>
           <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
             {target.productName}
           </Text>
           <Text style={[styles.sub, { color: colors.sub }]}>{target.detail}</Text>
           <Text style={[styles.sub, { color: colors.sub }]}>
-            Hiện tại: {describeDiscount({ ...target.lot, ...shown })}
+            {tr('Hiện tại: {v}', { v: describeDiscount({ ...target.lot, ...shown }) })}
           </Text>
 
           <View style={styles.inputRow}>
@@ -120,7 +123,7 @@ function Sheet({ target, onClose, onSaved }: Props & { target: DiscountTarget })
 
           <View style={styles.buttons}>
             <TouchableOpacity style={[styles.button, { backgroundColor: colors.border }]} onPress={onClose}>
-              <Text style={{ color: colors.text, fontWeight: '600' }}>Huỷ</Text>
+              <Text style={{ color: colors.text, fontWeight: '600' }}>{tr('Huỷ')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.button, { backgroundColor: colors.accent }]}
@@ -130,7 +133,7 @@ function Sheet({ target, onClose, onSaved }: Props & { target: DiscountTarget })
               {saving ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
-                <Text style={{ color: '#fff', fontWeight: '700' }}>Xác nhận</Text>
+                <Text style={{ color: '#fff', fontWeight: '700' }}>{tr('Xác nhận')}</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -140,7 +143,7 @@ function Sheet({ target, onClose, onSaved }: Props & { target: DiscountTarget })
               onPress={() => void save({ is_price_reduced: false, discount_percent: null })}
               disabled={saving}
             >
-              <Text style={{ color: colors.sub }}>Bỏ giảm giá</Text>
+              <Text style={{ color: colors.sub }}>{tr('Bỏ giảm giá')}</Text>
             </TouchableOpacity>
           ) : null}
         </TouchableOpacity>

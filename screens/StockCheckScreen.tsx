@@ -16,9 +16,11 @@ import { useCanWrite } from '../stores/authStore'
 import { supabase } from '../lib/supabase'
 import { isoExpiryToDisplay } from '../utils/dateUtils'
 import type { InventoryEntry, Location } from '../types'
+import { tr, useLang } from '../utils/i18n'
 
 /** C4 — Checklist kiểm hàng: lô market is_special, tick is_checked */
 export default function StockCheckScreen() {
+  useLang()
   const navigation = useNavigation<any>()
   const { colors } = useThemeStore()
   const canWrite = useCanWrite()
@@ -101,7 +103,7 @@ export default function StockCheckScreen() {
     return (
       entry.product?.name ??
       products.find((p) => p.id === entry.product_id)?.name ??
-      'Sản phẩm không xác định'
+      tr('Sản phẩm không xác định')
     )
   }
 
@@ -109,17 +111,17 @@ export default function StockCheckScreen() {
     if (!canWrite) return
     try {
       const { error } = await updateInventoryEntry(entry.id, { is_checked: !entry.is_checked })
-      if (error) Alert.alert('Lỗi', error)
+      if (error) Alert.alert(tr('Lỗi'), error)
     } catch (e) {
-      Alert.alert('Lỗi', 'Không thể cập nhật trạng thái kiểm hàng.')
+      Alert.alert(tr('Lỗi'), tr('Không thể cập nhật trạng thái kiểm hàng.'))
       if (__DEV__) console.error('[StockCheck] toggle is_checked:', e)
     }
   }
 
   function confirmReset() {
     if (!canWrite || resetting) return
-    Alert.alert('Reset checklist?', 'Tất cả hàng đặc biệt sẽ được bỏ tick.', [
-      { text: 'Hủy', style: 'cancel' },
+    Alert.alert('Reset checklist?', tr('Tất cả hàng đặc biệt sẽ được bỏ tick.'), [
+      { text: tr('Hủy'), style: 'cancel' },
       {
         text: 'OK',
         style: 'destructive',
@@ -129,7 +131,7 @@ export default function StockCheckScreen() {
             try {
               await resetMarketChecklist()
             } catch (e) {
-              Alert.alert('Lỗi', 'Không thể reset checklist.')
+              Alert.alert(tr('Lỗi'), tr('Không thể reset checklist.'))
               if (__DEV__) console.error('[StockCheck] resetMarketChecklist:', e)
             } finally {
               setResetting(false)
@@ -175,8 +177,7 @@ export default function StockCheckScreen() {
               {productName(item)}
             </Text>
             <Text style={[styles.meta, { color: colors.sub }]}>
-              {item.quantity_boxes} sản phẩm
-              {expiry ? ` · HSD ${expiry}` : ''}
+              {tr('{quantity_boxes} sản phẩm{v}', { quantity_boxes: item.quantity_boxes, v: expiry ? tr(' · HSD {expiry}', { expiry }) : '' })}
             </Text>
           </TouchableOpacity>
         </View>
@@ -191,10 +192,10 @@ export default function StockCheckScreen() {
           style={[styles.headerBtn, { backgroundColor: colors.card }]}
           onPress={() => navigation.goBack()}
         >
-          <Text style={{ color: colors.sub }}>← Đóng</Text>
+          <Text style={{ color: colors.sub }}>{tr('← Đóng')}</Text>
         </TouchableOpacity>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-          Checklist hàng đặc biệt
+          {tr('Checklist hàng đặc biệt')}
         </Text>
         {canWrite ? (
           <TouchableOpacity
@@ -224,8 +225,8 @@ export default function StockCheckScreen() {
         <View style={styles.emptyWrap}>
           <Text style={{ color: colors.sub }}>
             {marketLocations.length === 0
-              ? 'Chưa có hàng đặc biệt nào'
-              : 'Chưa có hàng đặc biệt nào'}
+              ? tr('Chưa có hàng đặc biệt nào')
+              : tr('Chưa có hàng đặc biệt nào')}
           </Text>
         </View>
       ) : (

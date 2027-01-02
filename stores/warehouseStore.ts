@@ -26,6 +26,7 @@ import {
   InternalNoteFolder,
 } from '../types'
 import { sameDiscount, type DiscountValue } from '../utils/discountEdit'
+import { locale, tr } from '../utils/i18n'
 
 /** KI-064 — chặn Realtime location-merge ghi đè khi đang fetch full inventory */
 let allInventoryFetchInFlight = false
@@ -315,7 +316,7 @@ type WarehouseStore = {
     id: string,
     data: { name?: string; grid_rows?: number; grid_cols?: number }
   ) => Promise<{ error: string | null }>
-  deleteLocation: (id: string) => Promise<{ error: string | null }>
+  deleteLocation: (id: string) => Promise<{ error: string | null; stockBlocked?: boolean }>
   fetchZones: (locationId: string) => Promise<void>
   /** Realtime / background — không bật isLoading (tránh unmount Map grid) */
   fetchZonesSilent: (locationId: string) => Promise<void>
@@ -565,8 +566,8 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   fetchTimestamps: {},
   loadErrorSeq: 0,
   settingsSubtitles: {
-    stockCheck: 'Chưa có hàng đặc biệt',
-    notif: 'Đang tải…',
+    stockCheck: tr('Chưa có hàng đặc biệt'),
+    notif: tr('Đang tải…'),
   },
   latestAuditEntry: null,
 
@@ -587,7 +588,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
   // TODO: Phase tiếp theo — cho user tự thêm mode + đơn vị custom (bảng location_types).
   // Hiện tại hardcode 'warehouse' → 'thùng', 'market' → 'sản phẩm'.
-  getQtyUnit: () => (get().appMode === 'warehouse' ? 'thùng' : 'sản phẩm'),
+  getQtyUnit: () => (get().appMode === 'warehouse' ? tr('thùng') : tr('sản phẩm')),
 
   setLocateIntent: (intent) => set({ locateIntent: intent }),
 
@@ -616,22 +617,22 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           .eq('type', 'market')
         if (locErr) throw locErr
         const locIds = (locs ?? []).map((l) => l.id as string)
-        if (locIds.length === 0) return 'Chưa có hàng đặc biệt'
+        if (locIds.length === 0) return tr('Chưa có hàng đặc biệt')
         const { data: zones, error: zoneErr } = await supabase
           .from('zones')
           .select('id')
           .in('location_id', locIds)
         if (zoneErr) throw zoneErr
         const zoneIds = (zones ?? []).map((z) => z.id as string)
-        if (zoneIds.length === 0) return 'Chưa có hàng đặc biệt'
+        if (zoneIds.length === 0) return tr('Chưa có hàng đặc biệt')
         const { data: entries, error: entryErr } = await fetchLots('id, is_checked', (q) =>
           q.eq('is_special', true).in('zone_id', zoneIds),
         )
         if (entryErr || !entries) throw entryErr
         const total = entries.length
-        if (total === 0) return 'Chưa có hàng đặc biệt'
+        if (total === 0) return tr('Chưa có hàng đặc biệt')
         const checked = entries.filter((e) => e.is_checked === true).length
-        return `${checked}/${total} đã kiểm`
+        return tr('{checked}/{total} đã kiểm', { checked, total })
       })(),
       (async () => {
         const { data, error } = await supabase
@@ -642,12 +643,12 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
         if (error || !data) {
           if (__DEV__ && error) console.error('[warehouseStore] fetchSettingsSubtitles app_settings:', error)
           // Cũ: set 'Chưa cấu hình' khi error || !data (không throw)
-          return 'Chưa cấu hình'
+          return tr('Chưa cấu hình')
         }
         if (data.notification_enabled) {
-          return `Bật · ${data.notification_time as string} hàng ngày`
+          return tr('Bật · {v} hàng ngày', { v: data.notification_time as string })
         }
-        return 'Đã tắt'
+        return tr('Đã tắt')
       })(),
     ])
     set({
@@ -672,12 +673,12 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   addLocation: async (name, grid_rows, grid_cols) => {
     const trimmed = name.trim()
     if (!trimmed) {
-      return { error: 'Tên kho không được để trống.' }
+      return { error: tr('Tên kho không được để trống.') }
     }
     const rows = Math.floor(Number(grid_rows))
     const cols = Math.floor(Number(grid_cols))
     if (!Number.isFinite(rows) || !Number.isFinite(cols) || rows < 1 || cols < 1) {
-      return { error: 'Kích thước lưới phải là số nguyên ≥ 1 (số hàng × số cột).' }
+      return { error: tr('Kích thước lưới phải là số nguyên ≥ 1 (số hàng × số cột).') }
     }
     const { data: created, error } = await supabase
       .from('locations')
@@ -697,15 +698,15 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     const { locations } = get()
     const loc = locations.find((l) => l.id === id)
     if (!loc) {
-      return { error: 'Không tìm thấy kho.' }
+      return { error: tr('Không tìm thấy kho.') }
     }
     const nextRows = data.grid_rows !== undefined ? Math.floor(Number(data.grid_rows)) : loc.grid_rows
     const nextCols = data.grid_cols !== undefined ? Math.floor(Number(data.grid_cols)) : loc.grid_cols
     if (data.grid_rows !== undefined && (!Number.isFinite(nextRows) || nextRows < 1)) {
-      return { error: 'Số hàng lưới phải là số nguyên ≥ 1.' }
+      return { error: tr('Số hàng lưới phải là số nguyên ≥ 1.') }
     }
     if (data.grid_cols !== undefined && (!Number.isFinite(nextCols) || nextCols < 1)) {
-      return { error: 'Số cột lưới phải là số nguyên ≥ 1.' }
+      return { error: tr('Số cột lưới phải là số nguyên ≥ 1.') }
     }
     const shrinkingRows = nextRows < loc.grid_rows
     const shrinkingCols = nextCols < loc.grid_cols
@@ -717,7 +718,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           if (c.row > nextRows || c.col > nextCols) {
             return {
               error:
-                `Không thu nhỏ lưới được: có zone chứa ô (hàng ${c.row}, cột ${c.col}) vượt quá lưới mới (${nextRows}×${nextCols}). Hãy di chuyển hoặc xóa zone trước.`,
+                tr('Không thu nhỏ lưới được: có zone chứa ô (hàng {row}, cột {col}) vượt quá lưới mới ({nextRows}×{nextCols}). Hãy di chuyển hoặc xóa zone trước.', { row: c.row, col: c.col, nextRows, nextCols }),
             }
           }
         }
@@ -726,7 +727,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     const payload: { name?: string; grid_rows?: number; grid_cols?: number } = {}
     if (data.name !== undefined) {
       const n = data.name.trim()
-      if (!n) return { error: 'Tên kho không được để trống.' }
+      if (!n) return { error: tr('Tên kho không được để trống.') }
       payload.name = n
     }
     if (data.grid_rows !== undefined) payload.grid_rows = nextRows
@@ -762,8 +763,9 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       if ((count ?? 0) > 0) {
         const qtyUnit = get().getQtyUnit()
         return {
+          stockBlocked: true,
           error:
-            `Không xóa được kho: vẫn còn ít nhất một lô hàng (kể cả 0 ${qtyUnit}) trong các zone của kho. Xóa hoặc chuyển hết lô trước.`,
+            tr('Không xóa được kho: vẫn còn ít nhất một lô hàng (kể cả 0 {qtyUnit}) trong các zone của kho. Xóa hoặc chuyển hết lô trước.', { qtyUnit }),
         }
       }
     }
@@ -942,7 +944,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   addCategoryL1: async (name) => {
     const trimmed = name.trim()
     if (!trimmed) {
-      return { error: 'Tên nhóm không được để trống.' }
+      return { error: tr('Tên nhóm không được để trống.') }
     }
     const { data: created, error } = await supabase
       .from('product_categories_l1')
@@ -965,7 +967,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   updateCategoryL1: async (id, data) => {
     const trimmed = data.name.trim()
     if (!trimmed) {
-      return { error: 'Tên nhóm không được để trống.' }
+      return { error: tr('Tên nhóm không được để trống.') }
     }
     const { error } = await supabase.from('product_categories_l1').update({ name: trimmed }).eq('id', id)
     if (error) {
@@ -987,14 +989,14 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       .eq('level1_id', id)
       .limit(1)
     if (children && children.length > 0) {
-      return { error: 'Không xóa được: còn loại (cấp 2) thuộc nhóm này.' }
+      return { error: tr('Không xóa được: còn loại (cấp 2) thuộc nhóm này.') }
     }
     const { count: c1 } = await supabase
       .from('products')
       .select('id', { count: 'exact', head: true })
       .eq('category_level1_id', id)
     if ((c1 ?? 0) > 0) {
-      return { error: 'Không xóa được: còn sản phẩm đang gán nhóm này (cấp 1).' }
+      return { error: tr('Không xóa được: còn sản phẩm đang gán nhóm này (cấp 1).') }
     }
     const { error } = await supabase.from('product_categories_l1').delete().eq('id', id)
     if (error) {
@@ -1012,12 +1014,12 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   addCategoryL2: async (level1Id, name) => {
     const trimmed = name.trim()
     if (!trimmed) {
-      return { error: 'Tên loại không được để trống.' }
+      return { error: tr('Tên loại không được để trống.') }
     }
     if (!get().productCategoriesL1.some((c) => c.id === level1Id)) {
       const { data: exists } = await supabase.from('product_categories_l1').select('id').eq('id', level1Id).maybeSingle()
       if (!exists) {
-        return { error: 'Không tìm thấy nhóm cấp 1.' }
+        return { error: tr('Không tìm thấy nhóm cấp 1.') }
       }
     }
     const { data: created, error } = await supabase
@@ -1041,7 +1043,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   updateCategoryL2: async (id, data) => {
     const trimmed = data.name.trim()
     if (!trimmed) {
-      return { error: 'Tên loại không được để trống.' }
+      return { error: tr('Tên loại không được để trống.') }
     }
     const { error } = await supabase.from('product_categories_l2').update({ name: trimmed }).eq('id', id)
     if (error) {
@@ -1062,7 +1064,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       .select('id', { count: 'exact', head: true })
       .eq('category_level2_id', id)
     if ((count ?? 0) > 0) {
-      return { error: 'Không xóa được: còn sản phẩm đang gán loại này.' }
+      return { error: tr('Không xóa được: còn sản phẩm đang gán loại này.') }
     }
     const { error } = await supabase.from('product_categories_l2').delete().eq('id', id)
     if (error) {
@@ -1493,7 +1495,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
           }
           return
         }
-        throw new Error('Barcode đã thuộc sản phẩm khác')
+        throw new Error(tr('Barcode đã thuộc sản phẩm khác'))
       }
       const { error } = await supabase
         .from('product_barcodes')
@@ -1543,7 +1545,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
   updateProductBarcode: async (barcodeId, newBarcode) => {
     const normalized = newBarcode.trim().toLowerCase()
-    if (!normalized) return { error: 'Mã vạch không được để trống.' }
+    if (!normalized) return { error: tr('Mã vạch không được để trống.') }
 
     const { data: row, error: fetchError } = await supabase
       .from('product_barcodes')
@@ -1555,7 +1557,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       if (__DEV__) console.error('[warehouseStore] updateProductBarcode (fetch):', fetchError)
       return { error: getErrorMessage(fetchError, 'fetch') }
     }
-    if (!row) return { error: 'Không tìm thấy mã vạch.' }
+    if (!row) return { error: tr('Không tìm thấy mã vạch.') }
     if (row.barcode === normalized) return {}
 
     const { data: duplicate } = await supabase
@@ -1565,7 +1567,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       .maybeSingle()
 
     if (duplicate && duplicate.id !== barcodeId) {
-      return { error: 'Mã vạch đã tồn tại trong hệ thống.' }
+      return { error: tr('Mã vạch đã tồn tại trong hệ thống.') }
     }
 
     const now = new Date().toISOString()
@@ -1628,7 +1630,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     }
     if (linked && linked.length > 0) {
       throw new Error(
-        'Sản phẩm vẫn còn tồn kho. Vui lòng điều chỉnh tất cả lô hàng về 0 trước khi xóa.',
+        tr('Sản phẩm vẫn còn tồn kho. Vui lòng điều chỉnh tất cả lô hàng về 0 trước khi xóa.'),
       )
     }
 
@@ -1837,7 +1839,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     const existing = get().inventoryEntries.find((e) => e.id === id)
     if (existing && existing.quantity_boxes > 0) {
       const qtyUnit = get().getQtyUnit()
-      throw new Error(`Không thể xóa lô còn ${qtyUnit}. Chỉ xóa khi số ${qtyUnit} = 0.`)
+      throw new Error(tr('Không thể xóa lô còn {qtyUnit}. Chỉ xóa khi số {qtyUnit} = 0.', { qtyUnit }))
     }
     await supabase.from('inventory_entries').delete().eq('id', id)
     set((s) => ({
@@ -1878,7 +1880,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     } else if (l2) {
       const row = get().productCategoriesL2.find((c) => c.id === l2)
       if (!row || row.level1_id !== l1) {
-        return { error: 'Loại không thuộc nhóm đã chọn.', product: null }
+        return { error: tr('Loại không thuộc nhóm đã chọn.'), product: null }
       }
     }
 
@@ -1902,7 +1904,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       }))
       return { error: null, product: updated }
     }
-    return { error: 'Không cập nhật được.', product: null }
+    return { error: tr('Không cập nhật được.'), product: null }
   },
 
   updateProductName: async (productId, name) => {
@@ -2140,7 +2142,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
   createOrderList: async (title) => {
     const payload = {
-      title: title.trim() || `List ${new Date().toLocaleDateString('vi-VN')}`,
+      title: title.trim() || `List ${new Date().toLocaleDateString(locale())}`,
       status: 'draft' as OrderListStatus,
     }
     const { data } = await supabase.from('order_lists').insert(payload).select('*').single()
@@ -2252,7 +2254,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
   createPickingList: async (title) => {
     const payload = {
-      title: title.trim() || `Đơn lấy hàng ${new Date().toLocaleDateString('vi-VN')}`,
+      title: title.trim() || tr('Đơn lấy hàng {v}', { v: new Date().toLocaleDateString(locale()) }),
       status: 'draft' as const,
     }
     const { data, error } = await supabase.from('picking_lists').insert(payload).select('*').single()
@@ -2402,10 +2404,10 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
     const claim = await setStatus({ status: 'completed', completed_at: completedAt }, 'in_progress')
     // The reply may be lost after the write: reopen in case it was applied.
-    if (claim.error) return stop('Không bắt đầu trừ tồn được. Kiểm tra mạng và thử lại.')
+    if (claim.error) return stop(tr('Không bắt đầu trừ tồn được. Kiểm tra mạng và thử lại.'))
     if (!claim.data?.length) {
       await get().fetchPickingLists()
-      return { success: false, deducted: 0, failed: ['Đơn này vừa được hoàn thành hoặc đổi trạng thái.'] }
+      return { success: false, deducted: 0, failed: [tr('Đơn này vừa được hoàn thành hoặc đổi trạng thái.')] }
     }
 
     // The lines as the server has them now, not as this screen last loaded them.
@@ -2414,9 +2416,9 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       .select('*')
       .eq('picking_list_id', id)
       .eq('is_picked', true)
-    if (lines.error) return stop('Không tải được đơn. Thử lại.')
+    if (lines.error) return stop(tr('Không tải được đơn. Thử lại.'))
     const picked = (lines.data ?? []) as PickingListItem[]
-    if (picked.length === 0) return stop('Không còn hàng nào được đánh dấu đã lấy.')
+    if (picked.length === 0) return stop(tr('Không còn hàng nào được đánh dấu đã lấy.'))
 
     const { data: rows, error: fetchErr } = await supabase
       .from('inventory_entries')
@@ -2425,7 +2427,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
     if (fetchErr) {
       if (__DEV__) console.error('[warehouseStore] completePicking (fetch entries):', fetchErr)
-      return stop('Không tải được tồn kho hiện tại. Thử lại.')
+      return stop(tr('Không tải được tồn kho hiện tại. Thử lại.'))
     }
 
     const qtyById = new Map<string, number>()
@@ -2450,17 +2452,17 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       const label =
         listed.find((i) => i.id === item.id)?.product?.name ??
         get().products.find((p) => p.id === item.product_id)?.name ??
-        `Lô ${item.inventory_entry_id.slice(0, 8)}`
+        tr('Lô {v}', { v: item.inventory_entry_id.slice(0, 8) })
 
       if (!qtyById.has(item.inventory_entry_id)) {
-        failed.push(`${label}: lô đã bị xóa`)
+        failed.push(tr('{label}: lô đã bị xóa', { label }))
         continue
       }
 
       const currentQty = qtyById.get(item.inventory_entry_id)!
       if (currentQty < item.quantity_boxes) {
         failed.push(
-          `${label}: tồn không đủ (còn ${currentQty}, cần ${item.quantity_boxes})`,
+          tr('{label}: tồn không đủ (còn {currentQty}, cần {quantity_boxes})', { label, currentQty, quantity_boxes: item.quantity_boxes }),
         )
         continue
       }
@@ -2519,12 +2521,12 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
       if (result.status === 'unknown') unsureIds.push(...plan.itemIds)
       const why =
         result.status === 'short'
-          ? `tồn không đủ (còn ${result.quantity}, cần ${plan.take})`
+          ? tr('tồn không đủ (còn {quantity}, cần {take})', { quantity: result.quantity, take: plan.take })
           : result.status === 'gone'
-            ? 'lô đã bị xóa'
+            ? tr('lô đã bị xóa')
             : result.status === 'unknown'
-              ? 'chưa rõ đã trừ hay chưa, hãy kiểm tra tồn'
-              : 'lỗi cập nhật tồn'
+              ? tr('chưa rõ đã trừ hay chưa, hãy kiểm tra tồn')
+              : tr('lỗi cập nhật tồn')
       for (const label of plan.itemLabels) failed.push(`${label}: ${why}`)
     }
 
@@ -2540,7 +2542,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
 
     // Partial: lines that were (or may have been) deducted leave this list, and
     // only then is it reopened for the rest.
-    const title = get().pickingLists.find((list) => list.id === id)?.title ?? 'Đơn lấy hàng'
+    const title = get().pickingLists.find((list) => list.id === id)?.title ?? tr('Đơn lấy hàng')
     const moveOut = async (itemIds: string[], suffix: string): Promise<string | null> => {
       const name = `${title} (${suffix})`
       const created = await supabase
@@ -2561,11 +2563,11 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
     let movedTo: string | undefined
     let separated = true
     if (doneIds.length > 0) {
-      const name = await moveOut(doneIds, 'đã trừ')
+      const name = await moveOut(doneIds, tr('đã trừ'))
       if (name) movedTo = name
       else separated = false
     }
-    if (separated && unsureIds.length > 0) separated = (await moveOut(unsureIds, 'cần kiểm tra')) !== null
+    if (separated && unsureIds.length > 0) separated = (await moveOut(unsureIds, tr('cần kiểm tra'))) !== null
     // Left completed when it could not be separated: a retry would deduct again.
     const closed = !separated || !(await reopen())
 
@@ -2662,7 +2664,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   addInternalNoteFolder: async (name) => {
     const trimmed = name.trim()
     if (!trimmed) {
-      return { error: 'Tên folder không được để trống.' }
+      return { error: tr('Tên folder không được để trống.') }
     }
     const { error } = await supabase.from('internal_note_folders').insert({ name: trimmed })
     if (error) {
@@ -2676,7 +2678,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   updateInternalNoteFolder: async (id, name) => {
     const trimmed = name.trim()
     if (!trimmed) {
-      return { error: 'Tên folder không được để trống.' }
+      return { error: tr('Tên folder không được để trống.') }
     }
     const { error } = await supabase
       .from('internal_note_folders')
@@ -2693,10 +2695,10 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   deleteInternalNoteFolder: async (id) => {
     const folder = get().internalNoteFolders.find((f) => f.id === id)
     if (!folder) {
-      return { error: 'Không tìm thấy folder.' }
+      return { error: tr('Không tìm thấy folder.') }
     }
     if (folder.is_default) {
-      return { error: 'Không thể xóa folder mặc định.' }
+      return { error: tr('Không thể xóa folder mặc định.') }
     }
     const { error } = await supabase.from('internal_note_folders').delete().eq('id', id)
     if (error) {
@@ -2710,12 +2712,12 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   addInternalNote: async (params) => {
     const trimmedReason = params.reason.trim()
     if (!trimmedReason) {
-      return { error: 'Nội dung ghi chú không được để trống.' }
+      return { error: tr('Nội dung ghi chú không được để trống.') }
     }
     const productId = params.productId?.trim() || null
     const customName = productId ? null : (params.customName?.trim() || null)
     if (!productId && !customName) {
-      return { error: 'Chọn sản phẩm hoặc nhập tên sản phẩm.' }
+      return { error: tr('Chọn sản phẩm hoặc nhập tên sản phẩm.') }
     }
 
     const { data: userData } = await supabase.auth.getUser()
@@ -2743,7 +2745,7 @@ export const useWarehouseStore = create<WarehouseStore>((set, get) => ({
   updateInternalNote: async (id, reason, imageUrl, productId, customName, folderId) => {
     const trimmed = reason.trim()
     if (!trimmed) {
-      return { error: 'Nội dung ghi chú không được để trống.' }
+      return { error: tr('Nội dung ghi chú không được để trống.') }
     }
     const payload: Record<string, unknown> = { reason: trimmed }
     if (imageUrl !== undefined) payload.image_url = imageUrl

@@ -1,3 +1,4 @@
+import { tr } from './i18n'
 /**
  * The single place that decides what a lot's expiry date means. Screens, counts,
  * picking and reminders all use it, so they cannot disagree.
@@ -104,11 +105,11 @@ export function isAlertStatus(status: ExpiryStatus | null): status is AlertStatu
 }
 
 export const EXPIRY_STATUS_LABELS: Record<ExpiryStatus, string> = {
-  expired: 'Quá hạn',
-  today: 'Hết hạn hôm nay',
-  soon: 'Sắp hết hạn',
-  ok: 'Còn hạn',
-  none: 'Không có hạn',
+  get expired() { return tr('Quá hạn') },
+  get today() { return tr('Hết hạn hôm nay') },
+  get soon() { return tr('Sắp hết hạn') },
+  get ok() { return tr('Còn hạn') },
+  get none() { return tr('Không có hạn') },
 }
 
 type VersionedProduct = ExpiryProduct & { updated_at?: string }

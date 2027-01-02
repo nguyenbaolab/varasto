@@ -14,6 +14,7 @@ import {
   type ExpiringEntryItem,
 } from './expiryCountUtils'
 import { addDaysISO, daysUntilExpiry, getExpiryStatus, parseIsoDate, todayISO } from './lotStatus'
+import { tr } from './i18n'
 
 /** Stays well under the platform limits on pending notifications. */
 export const REMINDER_HORIZON_DAYS = 30
@@ -44,15 +45,15 @@ function linesForDay(items: ExpiringEntryItem[], day: string): string[] {
     if (text) lines.push(`${label}: ${text}`)
   }
 
-  add('Quá hạn', (row) => row.status === 'expired')
-  add('Hết hạn hôm nay', (row) => row.status === 'today')
-  add('Sắp hết hạn', (row) => row.status === 'soon')
+  add(tr('Quá hạn'), (row) => row.status === 'expired')
+  add(tr('Hết hạn hôm nay'), (row) => row.status === 'today')
+  add(tr('Sắp hết hạn'), (row) => row.status === 'soon')
 
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
-  if (weekday === 1) add('Trong 7 ngày tới', (row) => row.days >= 0 && row.days <= 7)
+  if (weekday === 1) add(tr('Trong 7 ngày tới'), (row) => row.days >= 0 && row.days <= 7)
   if (day.endsWith('-01')) {
     const monthEnd = endOfMonthISO(day)
-    add('Hết hạn trong tháng này', (row) => row.days >= 0 && row.item.expiryDate <= monthEnd)
+    add(tr('Hết hạn trong tháng này'), (row) => row.days >= 0 && row.item.expiryDate <= monthEnd)
   }
   return lines
 }
@@ -81,8 +82,8 @@ export function planExpiryReminders(
     reminders.push({
       id: `expiry-${day}`,
       date,
-      title: `Varasto — Hạn sử dụng ${shortDate(day)}`,
-      body: [...lines, `Theo dữ liệu ngày ${shortDate(today)}.`].join('\n'),
+      title: tr('Varasto — Hạn sử dụng {v}', { v: shortDate(day) }),
+      body: [...lines, tr('Theo dữ liệu ngày {v}.', { v: shortDate(today) })].join('\n'),
     })
   }
 
@@ -91,8 +92,8 @@ export function planExpiryReminders(
   reminders.push({
     id: 'expiry-stale',
     date: fireAt(lastDay),
-    title: 'Varasto — Cần cập nhật',
-    body: `Cảnh báo hạn chưa được cập nhật từ ${shortDate(today)}. Mở app để xem số mới.`,
+    title: tr('Varasto — Cần cập nhật'),
+    body: tr('Cảnh báo hạn chưa được cập nhật từ {v}. Mở app để xem số mới.', { v: shortDate(today) }),
   })
   return reminders
 }

@@ -16,6 +16,7 @@ import { formatSplitQtyLabel, qtyUnitForLocationType } from '../../utils/qtyUnit
 import { getExpiryLotSurfaceColors } from '../../utils/statusUtils'
 import { todayLotActions, type TodayActionId } from '../../utils/todayActions'
 import { daysLeftLabel } from '../../utils/todayData'
+import { tr, useLang } from '../../utils/i18n'
 
 export type TodayLot = ExpiringEntryItem & {
   entry: InventoryEntry
@@ -59,9 +60,9 @@ type Props = {
 }
 
 const CHECKBOXES: { key: keyof ExpiryFilterState; label: string }[] = [
-  { key: 'expired', label: 'Quá hạn' },
-  { key: 'today', label: 'Hôm nay' },
-  { key: 'soon', label: 'Sắp hết hạn' },
+  { key: 'expired', get label() { return tr('Quá hạn') } },
+  { key: 'today', get label() { return tr('Hôm nay') } },
+  { key: 'soon', get label() { return tr('Sắp hết hạn') } },
 ]
 
 const LotRow = memo(function LotRow({
@@ -79,6 +80,7 @@ const LotRow = memo(function LotRow({
   onZoom: Props['onZoom']
   onAction: Props['onAction']
 }) {
+  useLang()
   const { colors } = useThemeStore()
   const surface = getExpiryLotSurfaceColors(lot.status, colors, true)
   const reduced = lot.entry.is_price_reduced === true
@@ -120,19 +122,18 @@ const LotRow = memo(function LotRow({
             </Text>
           </View>
           <Text style={[styles.meta, { color: colors.sub }]} numberOfLines={1}>
-            {lot.locationName} · {lot.zoneName} · Tầng {lot.tier}
+            {tr('{locationName} · {zoneName} · Tầng {tier}', { locationName: lot.locationName, zoneName: lot.zoneName, tier: lot.tier })}
           </Text>
           <View style={styles.line}>
             <Text style={[styles.expiry, { color: statusColor }]}>
-              Hạn {isoExpiryToDisplay(lot.expiryDate)} · {daysLeftLabel(lot.daysUntilExpiry)}
+              {tr('Hạn {v} · {v2}', { v: isoExpiryToDisplay(lot.expiryDate), v2: daysLeftLabel(lot.daysUntilExpiry) })}
             </Text>
             {reduced ? (
-              <Text style={styles.badge}>{percent === null ? 'Đã giảm giá' : `Đang giảm ${percent}%`}</Text>
+              <Text style={styles.badge}>{percent === null ? tr('Đã giảm giá') : tr('Đang giảm {percent}%', { percent })}</Text>
             ) : null}
           </View>
           <Text style={[styles.meta, { color: colors.sub }]} numberOfLines={1}>
-            {lot.locationType === 'warehouse' ? 'Kho' : 'Siêu thị'} · Tổng còn{' '}
-            {formatSplitQtyLabel(lot.warehouseTotal, lot.marketTotal)}
+            {tr('{v} · Tổng còn {v2}', { v: lot.locationType === 'warehouse' ? tr('Kho') : tr('Siêu thị'), v2: formatSplitQtyLabel(lot.warehouseTotal, lot.marketTotal) })}
           </Text>
         </View>
       </View>
@@ -164,6 +165,7 @@ const LotRow = memo(function LotRow({
 
 /** Lots that are overdue or close to their date, grouped by how close. */
 export default function ExpiryList(props: Props) {
+  useLang()
   const { colors } = useThemeStore()
   const { sections, filters, counts, dateRangeActive } = props
 
@@ -196,23 +198,23 @@ export default function ExpiryList(props: Props) {
         ))}
       </View>
       <View style={styles.dateRow}>
-        <Text style={[styles.checkText, { color: colors.sub }]}>Từ</Text>
+        <Text style={[styles.checkText, { color: colors.sub }]}>{tr('Từ')}</Text>
         {dateInput(props.dateFromDraft, props.onChangeDateFrom)}
-        <Text style={[styles.checkText, { color: colors.sub }]}>Đến</Text>
+        <Text style={[styles.checkText, { color: colors.sub }]}>{tr('Đến')}</Text>
         {dateInput(props.dateToDraft, props.onChangeDateTo)}
         <TouchableOpacity
           style={[styles.dateBtn, { backgroundColor: dateRangeActive ? colors.accent : colors.card, borderColor: colors.border }]}
           onPress={props.onToggleDateRange}
         >
           <Text style={{ color: dateRangeActive ? '#FFFFFF' : colors.text, fontWeight: '600', fontSize: 12 }}>
-            {dateRangeActive ? 'Bỏ lọc ngày' : 'Lọc ngày'}
+            {dateRangeActive ? tr('Bỏ lọc ngày') : tr('Lọc ngày')}
           </Text>
         </TouchableOpacity>
       </View>
       {props.hiddenCount > 0 ? (
         <TouchableOpacity onPress={props.onShowHidden}>
           <Text style={[styles.hidden, { color: colors.sub }]}>
-            Đang ẩn {props.hiddenCount} lô (Vẫn ổn) · <Text style={{ color: colors.accent }}>Hiện lại</Text>
+            {tr('Đang ẩn {hiddenCount} lô (Vẫn ổn) ·', { hiddenCount: props.hiddenCount })}{' '}<Text style={{ color: colors.accent }}>{tr('Hiện lại')}</Text>
           </Text>
         </TouchableOpacity>
       ) : null}

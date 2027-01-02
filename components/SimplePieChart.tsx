@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet } from 'react-native'
 import Svg, { G, Path } from 'react-native-svg'
+import { tr, useLang } from '../utils/i18n'
 
 export type PieSlice = {
   label: string
@@ -30,10 +31,11 @@ function describeSlice(cx: number, cy: number, r: number, startAngle: number, en
 export default function SimplePieChart({
   slices,
   size = 200,
-  emptyLabel = 'Không có dữ liệu',
+  emptyLabel = tr('Không có dữ liệu'),
   textColor = '#111',
   subColor = '#666',
 }: Props) {
+  useLang()
   const total = slices.reduce((sum, s) => sum + s.value, 0)
   const cx = size / 2
   const cy = size / 2

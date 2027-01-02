@@ -9,6 +9,7 @@ import {
   saveImageWithThumbnail,
 } from './imageStorage'
 import { IMAGE_BUCKET, THUMB_QUALITY, THUMB_SIDE, parseImageUrl } from './thumbnails'
+import { tr } from './i18n'
 const MAX_IMAGE_SIDE = 1200
 const JPEG_COMPRESS = 0.8
 
@@ -149,7 +150,7 @@ export async function uploadProductImage(productId: string, uri: string): Promis
     return await uploadImage(imageBase('product', productId), uri)
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] uploadProductImage:', error)
-    throw new Error('Upload that bai')
+    throw new Error(tr('Upload ảnh thất bại'))
   }
 }
 
@@ -161,7 +162,7 @@ export async function uploadNoteImage(noteId: string, uri: string): Promise<stri
     return await uploadImage(imageBase('note', noteId), uri)
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] uploadNoteImage:', error)
-    throw new Error('Upload ảnh ghi chú thất bại')
+    throw new Error(tr('Upload ảnh ghi chú thất bại'))
   }
 }
 
@@ -194,7 +195,7 @@ export async function deleteProductImage(productId: string): Promise<void> {
     await removeRecordImages(supabase.storage.from(IMAGE_BUCKET), imageBase('product', productId))
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] deleteProductImage:', error)
-    throw new Error('Xoa anh that bai')
+    throw new Error(tr('Xóa ảnh thất bại'))
   }
 }
 
@@ -204,6 +205,6 @@ export async function deleteNoteImage(noteId: string): Promise<void> {
     await removeRecordImages(supabase.storage.from(IMAGE_BUCKET), imageBase('note', noteId))
   } catch (error) {
     if (__DEV__) console.error('[imageUtils] deleteNoteImage:', error)
-    throw new Error('Xóa ảnh ghi chú thất bại')
+    throw new Error(tr('Xóa ảnh ghi chú thất bại'))
   }
 }

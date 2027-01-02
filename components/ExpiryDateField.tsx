@@ -14,6 +14,7 @@ import {
 import { useThemeStore } from '../stores/themeStore'
 import { checkExpiryInput, expiryYearRange, isoExpiryToDisplay, monthGrid } from '../utils/dateUtils'
 import { parseIsoDate, todayISO } from '../utils/lotStatus'
+import { tr, useLang } from '../utils/i18n'
 
 type Props = {
   /** What is in the box: DD/MM/YYYY, MM/YYYY or empty. */
@@ -29,6 +30,7 @@ const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
  * JavaScript, so it needs no native module and works in the installed build.
  */
 export default function ExpiryDateField({ value, onChangeText, inputStyle }: Props) {
+  useLang()
   const { colors } = useThemeStore()
   const [touched, setTouched] = useState(false)
   /** Month shown by the calendar; null while it is closed. */
@@ -90,7 +92,7 @@ export default function ExpiryDateField({ value, onChangeText, inputStyle }: Pro
         <TouchableOpacity
           style={[styles.calendarButton, { borderColor: colors.border, backgroundColor: colors.card }]}
           onPress={openCalendar}
-          accessibilityLabel="Chọn ngày trên lịch"
+          accessibilityLabel={tr('Chọn ngày trên lịch')}
         >
           <Text style={{ fontSize: 18 }}>📅</Text>
         </TouchableOpacity>
@@ -100,7 +102,7 @@ export default function ExpiryDateField({ value, onChangeText, inputStyle }: Pro
         <Text style={[styles.hint, { color: colors.statusExpired }]}>{error}</Text>
       ) : monthOnly ? (
         <Text style={[styles.hint, { color: colors.sub }]}>
-          Sẽ lưu ngày {isoExpiryToDisplay(checked.iso)}
+          {tr('Sẽ lưu ngày {v}', { v: isoExpiryToDisplay(checked.iso) })}
         </Text>
       ) : null}
 
@@ -109,13 +111,13 @@ export default function ExpiryDateField({ value, onChangeText, inputStyle }: Pro
           {view ? (
             <Pressable style={[styles.sheet, { backgroundColor: colors.card }]} onPress={() => {}}>
               <View style={styles.header}>
-                {arrow('«', -12, 'Năm trước')}
-                {arrow('‹', -1, 'Tháng trước')}
+                {arrow('«', -12, tr('Năm trước'))}
+                {arrow('‹', -1, tr('Tháng trước'))}
                 <Text style={[styles.title, { color: colors.text }]}>
-                  Tháng {view.month}/{view.year}
+                  {tr('Tháng {month}/{year}', { month: view.month, year: view.year })}
                 </Text>
-                {arrow('›', 1, 'Tháng sau')}
-                {arrow('»', 12, 'Năm sau')}
+                {arrow('›', 1, tr('Tháng sau'))}
+                {arrow('»', 12, tr('Năm sau'))}
               </View>
 
               <View style={styles.week}>
@@ -140,7 +142,7 @@ export default function ExpiryDateField({ value, onChangeText, inputStyle }: Pro
                           selected ? { backgroundColor: colors.accent } : null,
                         ]}
                         onPress={() => pick(iso)}
-                        accessibilityLabel={`Ngày ${day}/${view.month}/${view.year}`}
+                        accessibilityLabel={tr('Ngày {day}/{month}/{year}', { day, month: view.month, year: view.year })}
                       >
                         <Text style={{ color: selected ? '#fff' : colors.text }}>{day}</Text>
                       </TouchableOpacity>
@@ -151,10 +153,10 @@ export default function ExpiryDateField({ value, onChangeText, inputStyle }: Pro
 
               <View style={styles.footer}>
                 <TouchableOpacity style={styles.footerButton} onPress={() => pick(null)}>
-                  <Text style={{ color: colors.statusExpired }}>Không có hạn</Text>
+                  <Text style={{ color: colors.statusExpired }}>{tr('Không có hạn')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.footerButton} onPress={() => setView(null)}>
-                  <Text style={{ color: colors.sub }}>Đóng</Text>
+                  <Text style={{ color: colors.sub }}>{tr('Đóng')}</Text>
                 </TouchableOpacity>
               </View>
             </Pressable>
